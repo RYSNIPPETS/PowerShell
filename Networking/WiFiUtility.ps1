@@ -3,8 +3,9 @@
     Shows the Wi-Fi diagnostics that netsh wlan show wlanreport collects, one menu item at a time.
 .DESCRIPTION
     Reads the same event logs, commands and certificate stores as the WLAN report and returns the
-    results in the PowerShell session. Use -Interactive for the numbered menu, or -Selection to return
-    one item unattended. Event options cover the last -Days days (3 by default, like the report).
+    results in the PowerShell session. Run it without parameters for the numbered menu, or use
+    -Selection to return one item unattended. Event options cover the last -Days days (3 by default,
+    like the report).
 
      1  WLAN Events          Microsoft-Windows-WLAN-AutoConfig operational log
      2  NCSI Events          Microsoft-Windows-NCSI operational log
@@ -30,11 +31,11 @@
 .PARAMETER Selection
     Menu item to return without showing the menu: 1-13, or G for the full WLAN report.
 .PARAMETER Interactive
-    Shows the numbered menu.
+    Shows the numbered menu. Running the script without -Selection does the same.
 .PARAMETER Days
     Number of days of events to show. Also passed to netsh as the report duration. Default: 3.
 .EXAMPLE
-    .\WiFiUtility.ps1 -Interactive
+    .\WiFiUtility.ps1
 .EXAMPLE
     .\WiFiUtility.ps1 -Selection 1 -Days 7
 .EXAMPLE
@@ -43,7 +44,7 @@
 
 #Requires -RunAsAdministrator
 
-[CmdletBinding(DefaultParameterSetName = 'Selection')]
+[CmdletBinding(DefaultParameterSetName = 'Interactive')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Selection')]
     [ValidateSet('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', 'G')]
@@ -413,7 +414,8 @@ function Show-WiFiResult {
 }
 
 <# EXECUTE SELECTION #>
-if (-not $Interactive) {
+# -Selection returns one item. Anything else, including no parameters, opens the menu.
+if ($Selection -and -not $Interactive) {
     Invoke-WiFiSelection -Selection $Selection -Days $Days
     return
 }
@@ -421,7 +423,13 @@ if (-not $Interactive) {
 <# EXECUTE INTERACTIVE MENU #>
 do {
     Show-WiFiMenu -Days $Days
-    $choice = ([string](Read-Host -Prompt 'Please make a selection')).Trim()
+    try {
+        $choice = ([string](Read-Host -Prompt 'Please make a selection')).Trim()
+    }
+    catch {
+        # Read-Host fails under pwsh -NonInteractive. Stop here instead of redrawing the menu forever.
+        throw ('The menu needs an interactive session. Use -Selection to return one item without it. {0}' -f $_.Exception.Message)
+    }
     if ($choice -and $choice -ne 'q') {
         try {
             $result = Invoke-WiFiSelection -Selection $choice -Days $Days -OpenReport
