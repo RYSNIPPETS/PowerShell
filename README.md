@@ -92,8 +92,8 @@ Get-ChildItem -Recurse -Filter *.ps1 | Where-Object {
 Clone the repository:
 
 ```powershell
-git clone https://github.com/ryroeu/powershell.git
-Set-Location ./powershell
+git clone https://github.com/RYSNIPPETS/PowerShell.git
+Set-Location ./PowerShell
 ```
 
 Inspect a script's help before using it:
