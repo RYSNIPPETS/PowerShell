@@ -27,11 +27,13 @@ process {
             }
         }
         catch {
+            # HTTP errors such as 404 carry a response. Connection failures do not.
+            $failure = $_.Exception.Response
             [pscustomobject]@{
                 Uri          = $endpoint
                 IsReachable  = $false
-                StatusCode   = $null
-                Status       = $null
+                StatusCode   = if ($failure) { [int]$failure.StatusCode }
+                Status       = $failure.ReasonPhrase
                 ElapsedMs    = $stopwatch.ElapsedMilliseconds
                 ErrorMessage = $_.Exception.Message
             }

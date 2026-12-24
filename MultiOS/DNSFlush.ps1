@@ -28,7 +28,9 @@ elseif ($IsMacOS) {
 }
 elseif ($IsLinux) {
     if ([Environment]::UserName -ne 'root') { throw 'Run this script as root on Linux.' }
-    if (Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) {
+    # resolvectl can be installed while systemd-resolved is not running.
+    $resolvedState = if (Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) { & systemctl is-active systemd-resolved 2>$null }
+    if ($resolvedState -eq 'active') {
         & resolvectl flush-caches
         $method = 'resolvectl'
     }

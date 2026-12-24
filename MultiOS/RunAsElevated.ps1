@@ -11,7 +11,7 @@ param(
     [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf })]
     [string]$FilePath,
 
-    [string[]]$ArgumentList,
+    [string[]]$ArgumentList = @(),
 
     [switch]$Wait,
 

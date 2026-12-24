@@ -54,19 +54,19 @@ function Get-Port {
 
     try {
         $listener.Start()
-        Write-Verbose "Listener started on $IPAddress`: `$Port. Waiting for connections..."
-        Write-Host "Listener active on $IPAddress`: `$Port. Press Ctrl+C to stop." -ForegroundColor Green
+        Write-Verbose "Listener started on ${IPAddress}:$Port. Waiting for connections..."
+        Write-Host "Listener active on ${IPAddress}:$Port. Press Ctrl+C to stop." -ForegroundColor Green
 
         # Main loop to accept clients
         while ($true) {
             # Loop indefinitely until Ctrl+C
             try {
                 # Check for completed jobs and remove them to clean up
-                $jobs | Where-Object { $_.State -in 'Completed', 'Failed', 'Stopped' } | ForEach-Object {
+                @($jobs) | Where-Object { $_.State -in 'Completed', 'Failed', 'Stopped' } | ForEach-Object {
                     Write-Verbose "Cleaning up finished job $($_.Id) ($($_.State))"
                     Receive-Job $_ # Optional: Get any output from the job
                     Remove-Job $_
-                    $jobs.Remove($_)
+                    $null = $jobs.Remove($_)
                 }
 
                 # Check for pending connections (non-blocking check)
@@ -174,7 +174,7 @@ function Get-Port {
 
     }
     catch [System.Net.Sockets.SocketException] {
-        Write-Error "Failed to start listener on $IPAddress`: `$Port. Port may be in use or permission denied. $($_.Exception.Message)"
+        Write-Error "Failed to start listener on ${IPAddress}:$Port. Port may be in use or permission denied. $($_.Exception.Message)"
     }
     catch {
         Write-Error "An unexpected error occurred: $($_.Exception.Message)"
@@ -216,7 +216,7 @@ function Send-Msg {
     $writer = $null
 
     try {
-        Write-Verbose "Attempting to connect to $Server`:`$Port..."
+        Write-Verbose "Attempting to connect to ${Server}:$Port..."
         $client = New-Object System.Net.Sockets.TcpClient
         # Add a connection timeout (e.g., 5 seconds)
         $connectTask = $client.ConnectAsync($Server, $Port)
@@ -233,12 +233,12 @@ function Send-Msg {
             Write-Verbose "Message sent: $Message"
         }
         else {
-            throw "Connection timed out connecting to $Server`:`$Port."
+            throw "Connection timed out connecting to ${Server}:$Port."
         }
 
     }
     catch [System.Net.Sockets.SocketException] {
-        Write-Error "Cannot connect to $Server`:`$Port. Server may not be running or firewall blocking. $($_.Exception.Message)"
+        Write-Error "Cannot connect to ${Server}:$Port. Server may not be running or firewall blocking. $($_.Exception.Message)"
     }
     catch {
         Write-Error "An error occurred during send: $($_.Exception.Message)"

@@ -30,6 +30,6 @@ try {
     $rawUi.BackgroundColor = $BackgroundColor
     $rawUi.WindowSize = $size
 }
-catch [Management.Automation.Host.HostException] {
+catch [Management.Automation.Host.HostException], [Management.Automation.SetValueInvocationException] {
     Write-Warning 'The current host does not support one or more RawUI window operations.'
 }

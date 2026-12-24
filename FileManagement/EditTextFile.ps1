@@ -24,7 +24,8 @@ param(
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
-$content = Get-Content -LiteralPath $Path -Raw
+# An empty file reads as null, which has no Replace method.
+$content = "$(Get-Content -LiteralPath $Path -Raw -ErrorAction Stop)"
 $updated = if ($SimpleMatch) {
     $content.Replace($Pattern, $Replacement)
 }

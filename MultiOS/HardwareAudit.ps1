@@ -40,8 +40,11 @@ if ($IsWindows) {
 }
 elseif ($IsLinux) {
     $cpuInfo = Get-Content -LiteralPath /proc/cpuinfo -ErrorAction Stop
-    $processorName = (($cpuInfo | Where-Object { $_ -match '^model name\s*:' } | Select-Object -First 1) -split ':', 2)[1].Trim()
-    $processorManufacturer = (($cpuInfo | Where-Object { $_ -match '^vendor_id\s*:' } | Select-Object -First 1) -split ':', 2)[1].Trim()
+    # ARM kernels do not report these two fields, so lscpu fills them in below.
+    foreach ($line in $cpuInfo) {
+        if (-not $processorName -and $line -match '^model name\s*:\s*(?<Value>.*\S)') { $processorName = $Matches.Value }
+        elseif (-not $processorManufacturer -and $line -match '^vendor_id\s*:\s*(?<Value>.*\S)') { $processorManufacturer = $Matches.Value }
+    }
 
     $lscpu = @(& lscpu 2>$null)
     if ($LASTEXITCODE -eq 0) {
@@ -52,9 +55,12 @@ elseif ($IsLinux) {
         if ($values['Socket(s)'] -and $values['Core(s) per socket']) {
             $physicalCoreCount = [int]$values['Socket(s)'] * [int]$values['Core(s) per socket']
         }
+        if (-not $processorName -and $values['Model name'] -notin $null, '', '-') { $processorName = $values['Model name'] }
+        if (-not $processorManufacturer) { $processorManufacturer = $values['Vendor ID'] }
         $l2CacheMB = ConvertTo-Megabyte $values['L2 cache']
         $l3CacheMB = ConvertTo-Megabyte $values['L3 cache']
     }
+    if (-not $processorName) { $processorName = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() }
     if (-not $physicalCoreCount) { $physicalCoreCount = [Environment]::ProcessorCount }
 
     $memoryInfo = @{}
@@ -95,9 +101,27 @@ else {
     throw "Unsupported platform '$($PSVersionTable.Platform)'."
 }
 
-$drives = @([IO.DriveInfo]::GetDrives() | Where-Object IsReady)
-$totalDiskBytes = ($drives | Measure-Object TotalSize -Sum).Sum
-$availableDiskBytes = ($drives | Measure-Object AvailableFreeSpace -Sum).Sum
+if ($IsWindows) {
+    $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' })
+    $totalDiskBytes = ($drives | Measure-Object TotalSize -Sum).Sum
+    $availableDiskBytes = ($drives | Measure-Object AvailableFreeSpace -Sum).Sum
+}
+else {
+    # One device can be mounted many times, and the APFS volumes of one macOS disk share its space.
+    $devices = @{}
+    foreach ($line in & df -kP 2>$null | Select-Object -Skip 1) {
+        if ($line -notmatch '^(?<Device>/dev/\S+)\s+(?<Total>\d+)\s+\d+\s+(?<Free>\d+)\s') { continue }
+        $device = if ($IsMacOS) { $Matches.Device -replace '(?<=disk\d+)s\d.*$' } else { $Matches.Device }
+        if ($device -like '/dev/loop*') { continue }
+        $devices[$device] = [pscustomobject]@{ Total = [double]$Matches.Total * 1KB; Free = [double]$Matches.Free * 1KB }
+    }
+    if (-not $devices.Count) {
+        $rootDrive = [IO.DriveInfo]::new('/')
+        $devices['/'] = [pscustomobject]@{ Total = $rootDrive.TotalSize; Free = $rootDrive.AvailableFreeSpace }
+    }
+    $totalDiskBytes = ($devices.Values | Measure-Object Total -Sum).Sum
+    $availableDiskBytes = ($devices.Values | Measure-Object Free -Sum).Sum
+}
 
 [pscustomobject]@{
     ComputerName          = [Environment]::MachineName

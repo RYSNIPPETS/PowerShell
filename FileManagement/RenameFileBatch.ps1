@@ -34,14 +34,25 @@ $renames = for ($index = 0; $index -lt $files.Count; $index++) {
     [pscustomobject]@{ Source = $files[$index]; NewName = $newName; Target = Join-Path $Directory $newName }
 }
 
+$sourceNames = @($files.Name)
 foreach ($rename in $renames) {
-    if ((Test-Path -LiteralPath $rename.Target) -and $rename.Source.FullName -ne (Resolve-Path -LiteralPath $rename.Target).Path) {
+    if ((Test-Path -LiteralPath $rename.Target) -and $rename.NewName -notin $sourceNames) {
         throw "Target file already exists: '$($rename.Target)'."
     }
 }
 
-foreach ($rename in $renames | Where-Object { $_.Source.Name -ne $_.NewName }) {
-    Rename-Item -LiteralPath $rename.Source.FullName -NewName $rename.NewName -ErrorAction Stop
+$pending = @($renames | Where-Object { $_.Source.Name -ne $_.NewName })
+$newNames = @($pending.NewName)
+# A file whose current name is needed by another file moves to a temporary name first.
+$sources = foreach ($rename in $pending) {
+    if ($rename.Source.Name -in $newNames) {
+        (Rename-Item -LiteralPath $rename.Source.FullName -NewName "$([guid]::NewGuid()).tmp" -PassThru -ErrorAction Stop).FullName
+    }
+    else { $rename.Source.FullName }
+}
+$sources = @($sources)
+for ($index = 0; $index -lt $pending.Count; $index++) {
+    Rename-Item -LiteralPath $sources[$index] -NewName $pending[$index].NewName -ErrorAction Stop
 }
 
 $renames | Select-Object @{ Name = 'OldName'; Expression = { $_.Source.Name } }, NewName, Target

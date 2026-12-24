@@ -231,6 +231,7 @@ function Invoke-NativeCommand {
         [string]$CommandName,
 
         [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
         [string[]]$ArgumentList
     )
 

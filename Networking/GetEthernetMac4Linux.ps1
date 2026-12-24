@@ -20,5 +20,5 @@ if (-not $IsLinux) {
         $_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up -and
         (-not $Name -or $_.Name -like $Name)
     } |
-    Select-Object Name, Description, InterfaceType, OperationalStatus,
+    Select-Object Name, Description, @{Name = 'InterfaceType'; Expression = { $_.NetworkInterfaceType } }, OperationalStatus,
     @{Name = 'MacAddress'; Expression = { $_.GetPhysicalAddress().ToString() -replace '(..)(?=.)', '$1:' } }

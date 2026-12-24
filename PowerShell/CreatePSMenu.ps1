@@ -64,8 +64,8 @@ if (-not $Interactive) {
 }
 do {
     Show-Menu
-    $selection = Read-Host "Please make a selection"
-    switch ($selection) {
+    $choice = Read-Host "Please make a selection"
+    switch ($choice) {
         '1' {
             'You chose option #1'
         }
@@ -76,10 +76,10 @@ do {
             'You chose option #3'
         }
     }
-    if ($selection -ne 'q') {
+    if ($choice -ne 'q') {
         $null = Read-Host 'Press Enter to continue'
     }
 }
 until (
-    $selection -eq 'q'
+    $choice -eq 'q'
 )

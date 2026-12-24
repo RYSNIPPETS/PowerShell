@@ -97,7 +97,7 @@ elseif ($IsLinux) {
     if (Test-CommandExistence "lshw") {
         Write-Output "`n=== Detailed Hardware Information ==="
         # lshw may require sudo privileges if not run as root
-        if ($EUID -ne 0) {
+        if ((& id -u) -ne 0) {
             Write-Output "Note: Running 'lshw' may require sudo privileges. Attempting to run with sudo..."
             sudo -n lshw -short
         }

@@ -15,5 +15,5 @@ param(
 Get-ChildItem -LiteralPath $Path -Recurse:$Recurse |
     Select-Object Mode, LastWriteTime, Length, FullName |
     Format-Table -AutoSize |
-    Out-File -LiteralPath $OutputPath -Encoding utf8
+    Out-File -LiteralPath $OutputPath -Encoding utf8 -Width 4096
 Get-Item -LiteralPath $OutputPath

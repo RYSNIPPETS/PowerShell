@@ -20,21 +20,22 @@ $menuItems = [ordered]@{
 }
 
 if (-not $Selection -and -not $Interactive) { $menuItems.GetEnumerator(); return }
-if (-not $Selection) {
+$choice = $Selection
+if (-not $choice) {
     Write-Host 'Console Menu' -ForegroundColor Cyan
     foreach ($entry in $menuItems.GetEnumerator()) {
         Write-Host "$($entry.Key): Execute $($entry.Value)"
     }
     Write-Host 'Q: Quit'
-    $Selection = (Read-Host 'Select an option').ToUpperInvariant()
+    $choice = (Read-Host 'Select an option').ToUpperInvariant()
 }
 
-if ($Selection -eq 'Q') {
-    [pscustomobject]@{ Selection = $Selection; Action = 'Quit'; Executed = $false }
+if ($choice -eq 'Q') {
+    [pscustomobject]@{ Selection = $choice; Action = 'Quit'; Executed = $false }
 }
-elseif ($menuItems.Contains($Selection)) {
-    [pscustomobject]@{ Selection = $Selection; Action = $menuItems[$Selection]; Executed = $true }
+elseif ($menuItems.Contains($choice)) {
+    [pscustomobject]@{ Selection = $choice; Action = $menuItems[$choice]; Executed = $true }
 }
 else {
-    throw "Invalid menu selection '$Selection'."
+    throw "Invalid menu selection '$choice'."
 }

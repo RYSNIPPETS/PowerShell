@@ -22,8 +22,10 @@ if ($IsWindows) {
     }
 }
 elseif ($IsLinux) {
-    if (Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) {
-        & resolvectl dns --no-pager | ForEach-Object {
+    # resolvectl can be installed while systemd-resolved is not running.
+    $resolved = if (Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) { & resolvectl dns --no-pager 2>$null }
+    if ($resolved -and $LASTEXITCODE -eq 0) {
+        $resolved | ForEach-Object {
             if ($_ -match '^(?:(?<Interface>Global)|Link\s+(?<Index>\d+)\s+\((?<Interface>[^)]+)\)):\s*(?<Servers>.*)$') {
                 $index = if ($Matches.Index) { [int]$Matches.Index }
                 foreach ($address in $Matches.Servers -split '\s+' | Where-Object { $_ }) {
