@@ -2,13 +2,13 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 250 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository currently contains 253 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
-| [`ActiveDirectory/`](ActiveDirectory/) | 61 | Users and groups, passwords, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
+| [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
 | [`CertManagement/`](CertManagement/) | 15 | Certificate discovery, expiration reporting and cleanup, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |
@@ -17,11 +17,12 @@ The repository currently contains 250 standalone scripts. It is a script library
 | [`FileManagement/`](FileManagement/) | 14 | Text, XML, and CSV operations; directory reports; duplicate detection; batch renaming; and file ownership. |
 | [`HyperV/`](HyperV/) | 4 | Hyper-V virtual-machine creation, network adapters, snapshots, and Windows Server 2025 VM provisioning. |
 | [`M365/`](M365/) | 18 | Microsoft Graph, Exchange Online, SharePoint Online, Purview, licensing, mailbox auditing and rules, email, recycle-bin cleanup, and Microsoft 365 removal utilities. |
-| [`MonitoringDiagnostics/`](MonitoringDiagnostics/) | 7 | Event logs, reliability data, disk-space alerts, HTTP checks, CHKDSK results, and SMTP notifications. |
+| [`MonitoringDiagnostics/`](MonitoringDiagnostics/) | 8 | Event logs, reliability data, pending reboots, disk-space alerts, HTTP checks, CHKDSK results, and SMTP notifications. |
 | [`MultiOS/`](MultiOS/) | 19 | Cross-platform inventory, networking, DNS, processes, services, disk information, reboots, cleanup, VPN connectivity, and hardware audits for Windows, Linux, and macOS. |
 | [`Networking/`](Networking/) | 12 | Address and adapter configuration, ARP, IPv4 and IPv6 lease operations, bandwidth measurement, geolocation, and TCP utilities. |
 | [`PowerShell/`](PowerShell/) | 14 | PowerShell installation, modules, repositories, environment configuration, console customization, and reusable examples. |
 | [`RemoteManagement/`](RemoteManagement/) | 15 | WinRM, PowerShell remoting, SSH, RDP, remote file transfer, remote maintenance, and client/server remoting configuration. |
+| [`Security/`](Security/) | 1 | Read-only security audits, starting with Secure Boot certificate status. |
 | [`SecurityHardening/`](SecurityHardening/) | 8 | BitLocker, UAC, TLS, Windows Firewall, CredSSP policy, and server-hardening configuration. |
 | [`ServicesProcesses/`](ServicesProcesses/) | 9 | Service and process discovery, reporting, resource monitoring, start, stop, and termination operations. |
 | [`Sharepoint/`](Sharepoint/) | 2 | SharePoint user and group membership reporting. |
