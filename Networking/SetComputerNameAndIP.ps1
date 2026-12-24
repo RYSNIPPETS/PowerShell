@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Configures a static IPv4 address, DNS servers, and computer name.
+    Configures a static IPv4 address, DNS servers, and computer name. Replaces the adapter's current IPv4 addresses and gateway.
 #>
 
 #Requires -RunAsAdministrator
@@ -34,7 +34,99 @@ param(
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
-New-NetIPAddress -InterfaceAlias $InterfaceAlias -IPAddress $IPAddress -PrefixLength $PrefixLength -DefaultGateway $DefaultGateway -AddressFamily IPv4
-Set-DnsClientServerAddress -InterfaceAlias $InterfaceAlias -ServerAddresses $DnsServerAddress
+function Set-WindowsStaticAddress {
+    # Swaps the IPv4 addresses, gateway and DNS servers of one adapter, and puts
+    # the old addresses and gateway back if a step fails.
+    # The networking commands need their own ErrorAction, because they do not see this script's $ErrorActionPreference.
+    param([string]$InterfaceAlias, [ipaddress]$IPAddress, [int]$PrefixLength, [ipaddress]$DefaultGateway, [ipaddress[]]$DnsServerAddress)
 
-Rename-Computer -NewName $NewComputerName -Force -Restart:$Restart
+    foreach ($address in $IPAddress, $DefaultGateway) {
+        if ($address.AddressFamily -ne 'InterNetwork') { throw "$address is not an IPv4 address." }
+    }
+    $adapter = @(Get-NetAdapter -Name $InterfaceAlias -ErrorAction Stop)
+    if ($adapter.Count -ne 1) { throw "'$InterfaceAlias' matches $($adapter.Count) adapters. Enter the name of one adapter." }
+    $index = $adapter[0].ifIndex
+    $usedDhcp = "$((Get-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -ErrorAction Stop).Dhcp)" -eq 'Enabled'
+    $old = Get-WindowsStaticAddress -InterfaceIndex $index -SkipActive:$usedDhcp
+
+    try {
+        # Windows adds an address next to the old one, and refuses a second default gateway, so the old ones go first.
+        Remove-WindowsStaticAddress -InterfaceIndex $index -Setting $old
+        $null = New-NetIPAddress -InterfaceIndex $index -IPAddress $IPAddress -PrefixLength $PrefixLength -DefaultGateway $DefaultGateway -AddressFamily IPv4 -ErrorAction Stop
+        if ($adapter[0].Status -eq 'Up') {
+            # Windows first checks that no other device uses the address. It is Tentative until then.
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                Start-Sleep -Milliseconds 250
+                $state = "$((Get-NetIPAddress -InterfaceIndex $index -IPAddress $IPAddress -PolicyStore ActiveStore -ErrorAction Stop).AddressState)"
+            } while ($state -eq 'Tentative' -and $clock.Elapsed.TotalSeconds -lt 10)
+            if ($state -eq 'Duplicate') { throw "Another device already uses $IPAddress." }
+        }
+        Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses $DnsServerAddress.IPAddressToString -ErrorAction Stop
+    }
+    catch {
+        $reason = $_.Exception.Message
+        $oldText = if ($usedDhcp) { 'automatic (DHCP)' }
+        else { "address $(@($old.Addresses | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ', '), gateway $($old.Gateways.NextHop -join ', ')" }
+        try {
+            Remove-WindowsStaticAddress -InterfaceIndex $index -Setting (Get-WindowsStaticAddress -InterfaceIndex $index)
+            if ($usedDhcp) { Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -Dhcp Enabled -ErrorAction Stop }
+            else {
+                foreach ($address in $old.Addresses) {
+                    $null = New-NetIPAddress -InterfaceIndex $index -IPAddress $address.IPAddress -PrefixLength $address.PrefixLength -SkipAsSource $address.SkipAsSource -AddressFamily IPv4 -ErrorAction Stop
+                }
+                foreach ($gateway in $old.Gateways) {
+                    $null = New-NetRoute -InterfaceIndex $index -DestinationPrefix '0.0.0.0/0' -NextHop $gateway.NextHop -RouteMetric $gateway.RouteMetric -ErrorAction Stop
+                }
+            }
+        }
+        catch { throw "The address could not be changed: $reason The old settings could not be put back either: $($_.Exception.Message) Set them by hand on '$InterfaceAlias'. They were: $oldText." }
+        throw "The address could not be changed, so the old settings were put back ($oldText). The computer name was not changed. $reason"
+    }
+}
+
+function Get-WindowsStaticAddress {
+    # Reads the IPv4 addresses and default gateways of one adapter.
+    # Windows keeps the settings in use (active) apart from those it loads at startup (persistent). An unplugged adapter
+    # can have only the second kind. With DHCP, the active ones belong to DHCP, so SkipActive leaves them out.
+    param([int]$InterfaceIndex, [switch]$SkipActive)
+
+    $addresses = [Collections.Generic.List[object]]::new()
+    $gateways = [Collections.Generic.List[object]]::new()
+    foreach ($store in 'ActiveStore', 'PersistentStore') {
+        if ($SkipActive -and $store -eq 'ActiveStore') { continue }
+        $target = @{ InterfaceIndex = $InterfaceIndex; AddressFamily = 'IPv4'; PolicyStore = $store; ErrorAction = 'Stop' }
+        try { Get-NetIPAddress @target | Where-Object PrefixOrigin -NE 'WellKnown' | ForEach-Object { $addresses.Add($_) } }
+        catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+        try { Get-NetRoute @target -DestinationPrefix '0.0.0.0/0' | ForEach-Object { $gateways.Add($_) } }
+        catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+    }
+    @{
+        Addresses = @($addresses | Group-Object IPAddress | ForEach-Object { $_.Group[0] })
+        Gateways  = @($gateways | Group-Object NextHop | ForEach-Object { $_.Group[0] })
+    }
+}
+
+function Remove-WindowsStaticAddress {
+    # Removes what Get-WindowsStaticAddress returned, from the active and the persistent settings.
+    param([int]$InterfaceIndex, [hashtable]$Setting)
+
+    foreach ($store in 'ActiveStore', 'PersistentStore') {
+        $target = @{ InterfaceIndex = $InterfaceIndex; PolicyStore = $store; Confirm = $false; ErrorAction = 'Stop' }
+        foreach ($gateway in $Setting.Gateways) {
+            try { Remove-NetRoute @target -DestinationPrefix '0.0.0.0/0' -NextHop $gateway.NextHop }
+            catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+        }
+        foreach ($address in $Setting.Addresses) {
+            try { Remove-NetIPAddress @target -IPAddress $address.IPAddress }
+            catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+        }
+    }
+}
+
+# A failure stops the script here, so the computer is not renamed or restarted.
+Set-WindowsStaticAddress -InterfaceAlias $InterfaceAlias -IPAddress $IPAddress -PrefixLength $PrefixLength -DefaultGateway $DefaultGateway -DnsServerAddress $DnsServerAddress
+
+# Rename-Computer reports an error when the name stays the same.
+if ($NewComputerName -ne $env:COMPUTERNAME) { Rename-Computer -NewName $NewComputerName -Force -Restart:$Restart }
+elseif ($Restart) { Restart-Computer -Force }
