@@ -17,6 +17,6 @@ if ($PDCEmulatorOnly) {
 }
 else {
     $parameters = @{ Filter = '*' }
-    if ($DomainName) { $parameters.DomainName = $DomainName }
+    if ($DomainName) { $parameters.Server = $DomainName }
     Get-ADDomainController @parameters
 }

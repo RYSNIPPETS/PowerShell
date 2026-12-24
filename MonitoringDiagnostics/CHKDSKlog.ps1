@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-    Exports CHKDSK results written by Wininit to a text file.
+    Exports CHKDSK results from the Application log to a text file.
+.DESCRIPTION
+    Includes scans run at startup (Wininit) and scans run while Windows is running (Chkdsk).
 #>
 
 [CmdletBinding()]
@@ -11,11 +13,16 @@ param(
     [int]$Newest = 20
 )
 
-$events = Get-WinEvent -FilterHashtable @{
-    LogName      = 'Application'
-    Id           = 1001
-    ProviderName = 'Microsoft-Windows-Wininit'
-} -MaxEvents $Newest
+# Wininit is registered for the System log but writes CHKDSK results to Application, so a hashtable filter rejects it.
+$filter = "*[System[(Provider[@Name='Microsoft-Windows-Wininit' or @Name='Wininit'] and EventID=1001) or Provider[@Name='Chkdsk']]]"
+try {
+    $events = @(Get-WinEvent -LogName Application -FilterXPath $filter -MaxEvents $Newest -ErrorAction Stop)
+}
+catch {
+    if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
+    Write-Warning 'The Application log has no CHKDSK results.'
+    return
+}
 
 $events |
     Select-Object TimeCreated, Message |

@@ -21,5 +21,5 @@ $certificates = foreach ($path in $StorePath) {
         Select-Object @{Name = 'StorePath'; Expression = { $path } }, Subject, Issuer, Thumbprint, NotBefore, NotAfter
 }
 $certificates = $certificates | Sort-Object NotAfter
-if ($OutputPath) { $certificates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $certificates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $certificates

@@ -16,5 +16,5 @@ $certificates = foreach ($path in $StorePath) {
         Where-Object { -not $_.PSIsContainer } |
         Select-Object @{Name = 'StorePath'; Expression = { $path } }, Subject, Issuer, Thumbprint, NotBefore, NotAfter, HasPrivateKey
 }
-$certificates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8
+$certificates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8
 Get-Item -LiteralPath $OutputPath

@@ -18,6 +18,9 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 
 if (-not $IsWindows) { throw 'This script requires Windows.' }
 
+# DISM cmdlets hang in the Microsoft Store version of PowerShell 7, so run them through Windows PowerShell there.
+if ($PSHOME -like '*\WindowsApps\*') { Import-Module Dism -UseWindowsPowerShell -WarningAction SilentlyContinue }
+
 $capabilities = Get-WindowsCapability -Online |
     Where-Object {
         $capabilityName = $_.Name

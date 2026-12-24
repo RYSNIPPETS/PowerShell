@@ -16,4 +16,4 @@ if ($parent -and -not (Test-Path -LiteralPath $parent)) {
 Get-Service |
     Where-Object Status -EQ 'Running' |
     Select-Object Name, DisplayName, Status, StartType |
-    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8
+    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8

@@ -59,6 +59,12 @@ elseif ($IsLinux) {
     & hostnamectl set-hostname $NewComputerName
     if ($LASTEXITCODE -ne 0) { throw "hostnamectl failed with exit code $LASTEXITCODE." }
 
+    # Debian maps the computer name to 127.0.1.1. With the old name there, sudo cannot resolve the new one.
+    $hostsLines = @(Get-Content -LiteralPath /etc/hosts)
+    if ($hostsLines -match '^\s*127\.0\.1\.1\s') {
+        $hostsLines -replace '^\s*127\.0\.1\.1\s.*$', "127.0.1.1`t$NewComputerName" | Set-Content -LiteralPath /etc/hosts
+    }
+
     & nmcli connection modify $InterfaceName ipv4.addresses "$IPAddress/$PrefixLength" ipv4.gateway $Gateway.IPAddressToString ipv4.dns ($DnsServer.IPAddressToString -join ',') ipv4.method manual
     if ($LASTEXITCODE -ne 0) { throw "nmcli modify failed with exit code $LASTEXITCODE." }
     & nmcli connection up $InterfaceName

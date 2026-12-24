@@ -1,12 +1,14 @@
 <# 
 .SYNOPSIS
-  Retrieve motherboard / chassis / BIOS info using CIM (works on Windows PowerShell 5.1 and PowerShell 7+).
+  Retrieve motherboard / chassis / BIOS info using CIM. Remote computers need WinRM.
 
 .EXAMPLES
   .\GetMoboInfo.ps1
   .\GetMoboInfo.ps1 -ComputerName server01,server02 -As Json
   .\GetMoboInfo.ps1 -ComputerName server01 -Credential (Get-Credential) -OutCsv .\mobo.csv
 #>
+
+#Requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -36,8 +38,11 @@ $cimSessions = @()
 
 try {
     foreach ($comp in $ComputerName) {
-        if ($comp -in @('.', 'localhost')) { $comp = $env:COMPUTERNAME }
-        $sess = if ($PSBoundParameters.ContainsKey('Credential')) {
+        # A local DCOM session works without WinRM.
+        $sess = if ($comp -in @('.', 'localhost', $env:COMPUTERNAME) -and -not $Credential) {
+            New-CimSession -SessionOption (New-CimSessionOption -Protocol Dcom)
+        }
+        elseif ($PSBoundParameters.ContainsKey('Credential')) {
             New-CimSession -ComputerName $comp -Credential $Credential -SessionOption $cimOpts
         }
         else {
@@ -61,7 +66,7 @@ try {
             }
 
             [pscustomobject]@{
-                ComputerName     = $s.ComputerName
+                ComputerName     = if ($s.Protocol -eq 'DCOM') { $env:COMPUTERNAME } else { $s.ComputerName }
                 BaseboardVendor  = $bb.Manufacturer
                 BaseboardModel   = $bb.Product
                 BaseboardVersion = $bb.Version
@@ -71,13 +76,13 @@ try {
                 BIOSReleaseDate  = $bios.ReleaseDate -as [datetime]
                 SystemSKU        = $prod.SKUNumber
                 SystemUUID       = $prod.UUID
-                ChassisType      = if ($ctype) { $chassisMap[$ctype] ?? $ctype } else { $null }
+                ChassisType      = if ($ctype) { $chassisMap[[int]$ctype] ?? $ctype } else { $null }
                 AssetTag         = $enc.SMBIOSAssetTag
             }
         }
         catch {
             [pscustomobject]@{
-                ComputerName     = $s.ComputerName
+                ComputerName     = if ($s.Protocol -eq 'DCOM') { $env:COMPUTERNAME } else { $s.ComputerName }
                 BaseboardVendor  = $null
                 BaseboardModel   = $null
                 BaseboardVersion = $null
@@ -94,15 +99,15 @@ try {
         }
     }
 
+    if ($As -eq 'Csv' -or $OutCsv) {
+        if (-not $OutCsv) { $OutCsv = Join-Path $PWD 'GetMoboInfo.csv' }
+        $rows | Export-Csv -Encoding UTF8 -Path $OutCsv
+        Write-Host "CSV written -> $OutCsv" -ForegroundColor Green
+    }
     if ($As -eq 'Json') {
         $rows | ConvertTo-Json -Depth 5
     }
-    elseif ($As -eq 'Csv' -or $OutCsv) {
-        if (-not $OutCsv) { $OutCsv = Join-Path $PWD 'GetMoboInfo.csv' }
-        $rows | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $OutCsv
-        Write-Host "CSV written -> $OutCsv" -ForegroundColor Green
-    }
-    else {
+    elseif ($As -eq 'Table') {
         $rows | Format-Table ComputerName, BaseboardVendor, BaseboardModel, BaseboardSerial, BIOSVersion, ChassisType -Auto
     }
 

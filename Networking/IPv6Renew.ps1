@@ -19,7 +19,7 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 if (-not $IsWindows) { throw 'This script requires Windows.' }
 $targets = if ($InterfaceAlias) { $InterfaceAlias } else { @('*') }
 foreach ($target in $targets) {
-    $arguments = if ($target -eq '*') { @('/renew6') } else { @('/renew6', $target) }
+    $arguments = @('/renew6'; if ($target -ne '*') { $target })
     & "$env:SystemRoot\System32\ipconfig.exe" @arguments
     if ($LASTEXITCODE -ne 0) { throw "ipconfig failed with exit code $LASTEXITCODE for '$target'." }
 }

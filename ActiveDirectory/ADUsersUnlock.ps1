@@ -31,7 +31,7 @@ if ($ExportPath) {
     if ($directory -and -not (Test-Path -LiteralPath $directory)) {
         New-Item -Path $directory -ItemType Directory -Force | Out-Null
     }
-    $report | Export-Csv -LiteralPath $ExportPath -NoTypeInformation -Encoding utf8NoBOM
+    $report | Export-Csv -LiteralPath $ExportPath -Encoding utf8NoBOM
 }
 
 if ($Unlock) {

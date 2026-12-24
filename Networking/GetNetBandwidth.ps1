@@ -26,7 +26,7 @@
   Output mode: Table (default), Json, or Csv.
 
 .PARAMETER OutCsv
-  If set, exports the main summary to CSV.
+  If set, also exports the main summary to this CSV file, and the timeline beside it.
 
 .EXAMPLES
   # Quick 10 second average for all physical adapters
@@ -176,6 +176,20 @@ foreach ($name in $names) {
 # --- Output ---
 if (-not $summaryRows -and -not $timelineRows) { Write-Warning "No data collected."; return }
 
+if ($As -eq 'Csv' -or $OutCsv) {
+    if (-not $OutCsv) { $OutCsv = Join-Path $PWD 'GetNetBandwidth_Summary.csv' }
+    # PowerShell 7 warns that NoTypeInformation is obsolete. Windows PowerShell 5.1 still needs it.
+    $csvParameters = @{ Encoding = 'UTF8' }
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $csvParameters.NoTypeInformation = $true }
+    $summaryRows | Export-Csv @csvParameters -Path $OutCsv
+    Write-Host "Summary CSV written -> $OutCsv" -ForegroundColor Green
+    if ($Timeline) {
+        $tl = [System.IO.Path]::ChangeExtension($OutCsv, '.timeline.csv')
+        $timelineRows | Export-Csv @csvParameters -Path $tl
+        Write-Host "Timeline CSV written -> $tl" -ForegroundColor Green
+    }
+}
+
 switch ($As) {
     'Json' {
         $out = [pscustomobject]@{
@@ -184,17 +198,7 @@ switch ($As) {
         }
         $out | ConvertTo-Json -Depth 5
     }
-    'Csv' {
-        if (-not $OutCsv) { $OutCsv = Join-Path $PWD 'GetNetBandwidth_Summary.csv' }
-        $summaryRows | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $OutCsv
-        Write-Host "Summary CSV written -> $OutCsv" -ForegroundColor Green
-        if ($Timeline) {
-            $tl = [System.IO.Path]::ChangeExtension($OutCsv, '.timeline.csv')
-            $timelineRows | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $tl
-            Write-Host "Timeline CSV written -> $tl" -ForegroundColor Green
-        }
-    }
-    default {
+    'Table' {
         $summaryRows | Sort-Object -Property Total_Avg_Mbps -Descending |
             Format-Table Name, Duration_s, Samples, Rx_Avg_Mbps, Tx_Avg_Mbps, Total_Avg_Mbps, Rx_Peak_Mbps, Tx_Peak_Mbps, Total_Peak_Mbps -Auto
         if ($Timeline) {

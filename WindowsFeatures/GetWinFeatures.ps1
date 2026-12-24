@@ -20,6 +20,6 @@ $features = Get-WindowsFeature @parameters |
     Select-Object Name, DisplayName, Installed, InstallState, FeatureType
 
 if ($OutputPath) {
-    $features | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8
+    $features | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8
 }
 $features

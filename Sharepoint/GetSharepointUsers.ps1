@@ -41,7 +41,7 @@ try {
     }
 
     if ($OutputPath) {
-        $results | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8NoBOM
+        $results | Export-Csv -LiteralPath $OutputPath -Encoding utf8NoBOM
     }
     $results
 }

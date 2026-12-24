@@ -22,7 +22,7 @@ $results = foreach ($itemPath in $Path) {
     foreach ($accessRule in $accessRules) {
         $identity = $accessRule.IdentityReference.Value -replace '^.*\\', ''
         $escapedIdentity = $identity.Replace("'", "''")
-        $adObject = Get-ADObject -Filter "SamAccountName -eq '$escapedIdentity'" -Properties SamAccountName, DisplayName, Description, Enabled |
+        $adObject = Get-ADObject -Filter "SamAccountName -eq '$escapedIdentity'" -Properties SamAccountName |
             Select-Object -First 1
         if (-not $adObject) {
             Write-Warning "Could not resolve '$($accessRule.IdentityReference)' in Active Directory."
@@ -37,7 +37,7 @@ $results = foreach ($itemPath in $Path) {
         }
 
         foreach ($member in $members) {
-            $details = Get-ADObject -Identity $member.DistinguishedName -Properties SamAccountName, DisplayName, Enabled
+            $details = Get-ADObject -Identity $member.DistinguishedName -Properties SamAccountName, DisplayName, userAccountControl
             [pscustomobject]@{
                 Path              = $resolvedPath
                 IdentityReference = $accessRule.IdentityReference.Value
@@ -47,7 +47,7 @@ $results = foreach ($itemPath in $Path) {
                 MemberName        = $details.SamAccountName
                 MemberDisplayName = $details.DisplayName
                 MemberObjectClass = $details.ObjectClass
-                MemberEnabled     = $details.Enabled
+                MemberEnabled     = if ($null -ne $details.userAccountControl) { -not ($details.userAccountControl -band 2) }
                 MembershipSource  = if ($adObject.ObjectClass -eq 'group') { $adObject.SamAccountName } else { 'Direct' }
             }
         }
@@ -55,6 +55,6 @@ $results = foreach ($itemPath in $Path) {
 }
 
 if ($OutputPath) {
-    $results | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8NoBOM
+    $results | Export-Csv -LiteralPath $OutputPath -Encoding utf8NoBOM
 }
 $results

@@ -3,8 +3,6 @@
     Cleans selected temporary data on remote Windows computers.
 #>
 
-#Requires -Modules ActiveDirectory
-
 [CmdletBinding(DefaultParameterSetName = 'Group')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Computer')]
@@ -32,6 +30,9 @@ $computers = if ($PSCmdlet.ParameterSetName -eq 'Computer') {
     $ComputerName
 }
 else {
+    if (-not (Get-Command Get-ADGroupMember -ErrorAction SilentlyContinue)) {
+        throw 'Supply -ComputerName or install/import the ActiveDirectory module.'
+    }
     Get-ADGroupMember -Identity $WorkstationGroup -Recursive |
         Where-Object ObjectClass -EQ 'computer' |
         Select-Object -ExpandProperty Name

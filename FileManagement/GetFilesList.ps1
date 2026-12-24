@@ -16,4 +16,4 @@ param(
 Get-ChildItem -LiteralPath $Path -File -Recurse:$Recurse |
     Select-Object Name, FullName, Length, CreationTimeUtc, LastWriteTimeUtc |
     Sort-Object FullName |
-    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8
+    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8

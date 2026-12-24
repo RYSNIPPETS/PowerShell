@@ -13,11 +13,12 @@ param(
 
 $results = foreach ($zone in Get-DnsServerZone -ComputerName $ComputerName) {
     foreach ($record in Get-DnsServerResourceRecord -ComputerName $ComputerName -ZoneName $zone.ZoneName) {
+        $data = @($record.RecordData.CimInstanceProperties | Where-Object { $null -ne $_.Value })
         [pscustomobject]@{
             ZoneName   = $zone.ZoneName
             HostName   = $record.HostName
             RecordType = $record.RecordType
-            RecordData = $record.RecordData.ToString()
+            RecordData = if ($data.Count -eq 1) { "$($data[0].Value)" } else { @($data | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join '; ' }
         }
     }
 }
@@ -31,5 +32,5 @@ if ($ShowGridView) {
     }
 }
 
-$results | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8NoBOM
+$results | Export-Csv -LiteralPath $OutputPath -Encoding utf8NoBOM
 $results

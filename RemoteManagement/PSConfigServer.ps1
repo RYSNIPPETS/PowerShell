@@ -20,6 +20,9 @@ $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
 if (-not $IsWindows) { throw 'This script requires Windows.' }
+if ($ExecutionPolicy -ne 'DoNotChange' -and $PSHOME -like '*\WindowsApps\*') {
+    throw 'The Microsoft Store version of PowerShell cannot set the machine-wide execution policy. Run this script from the MSI version, or leave out -ExecutionPolicy.'
+}
 
 Enable-PSRemoting -Force -SkipNetworkProfileCheck
 

@@ -23,7 +23,8 @@ param(
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
-$parameters = @{ Identity = $Identity; Location = $Location }
+$parameters = @{ Identity = $Identity }
+if ($Location) { $parameters.Replace = @{ location = $Location } } else { $parameters.Clear = 'location' }
 if ($Server) { $parameters.Server = $Server }
 
 Set-ADReplicationSite @parameters -PassThru

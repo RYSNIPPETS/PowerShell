@@ -145,7 +145,7 @@ function Register-WinRmPluginInternal {
     $regKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Plugin\$PluginEndpointName"
 
     # Determine architecture - Use OS architecture for robustness, though process usually matches for PWSH 7+
-    $pluginArchitecture = if ((Get-CimInstance Win32_OperatingSystem).OSArchitecture -eq '64-bit') { '64' } else { '32' }
+    $pluginArchitecture = if ([Environment]::Is64BitOperatingSystem) { '64' } else { '32' }
     Write-Verbose "Determined Plugin Architecture: $pluginArchitecture"
 
     # XML configuration template for the WinRM plugin
@@ -252,8 +252,7 @@ function Install-PluginAndEndpoint {
     Write-Verbose "Processing endpoint: $PluginEndpointName"
 
     # Check existing configuration only if not forcing
-    $existingEndpoint = Get-PSSessionConfiguration -Name $PluginEndpointName -ErrorAction SilentlyContinue
-    if ($existingEndpoint -and (-not $ForceWrite)) {
+    if (-not $ForceWrite -and (Get-PSSessionConfiguration -Name $PluginEndpointName -ErrorAction SilentlyContinue)) {
         Write-Warning "Session configuration '$PluginEndpointName' already exists. Use -Force to overwrite."
         return $false # Indicate skipped/failed
     }

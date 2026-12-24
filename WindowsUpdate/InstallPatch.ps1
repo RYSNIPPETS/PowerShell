@@ -35,6 +35,9 @@ $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
 if (-not $IsWindows) { throw 'This script requires Windows.' }
+# DISM cmdlets hang in the Microsoft Store version of PowerShell 7, so run them through Windows PowerShell there.
+if ($PSHOME -like '*\WindowsApps\*') { Import-Module Dism -UseWindowsPowerShell -WarningAction SilentlyContinue }
+
 $packages = @(Get-ChildItem -LiteralPath $PatchPath -Recurse -File |
         Where-Object Extension -In '.cab', '.msu' |
         Sort-Object FullName)

@@ -50,80 +50,26 @@ function New-RemoteRDPCertificate {
 
     process {
         $result = Invoke-Command -Session $PSSession -HideComputerName -ScriptBlock {
-            $remoteValidUntil = $using:ValidUntil
-            $remoteAlgorithm = $using:HashAlgorithm
-            $remoteKeyLength = $using:KeyLength
+            # Without this, a rejected certificate would still be reported as bound.
+            $ErrorActionPreference = 'Stop'
 
-            Add-Type -AssemblyName System.Security
-
-            $extensions = [System.Collections.Generic.List[object]]::new()
-
-            $ekuOids = New-Object -ComObject 'X509Enrollment.CObjectIds.1'
-            $serverAuthOid = New-Object -ComObject 'X509Enrollment.CObjectId.1'
-            $eku = [System.Security.Cryptography.Oid]::FromFriendlyName('Server Authentication', [System.Security.Cryptography.OidGroup]::EnhancedKeyUsage)
-            $serverAuthOid.InitializeFromValue($eku.Value)
-            $ekuOids.Add($serverAuthOid)
-
-            $ekuExtension = New-Object -ComObject 'X509Enrollment.CX509ExtensionEnhancedKeyUsage.1'
-            $ekuExtension.InitializeEncode($ekuOids)
-            $extensions.Add($ekuExtension)
-
-            $keyUsage = New-Object -ComObject 'X509Enrollment.CX509ExtensionKeyUsage.1'
-            $keyUsage.InitializeEncode(48)
-            $keyUsage.Critical = $false
-            $extensions.Add($keyUsage)
-
-            $basicConstraints = New-Object -ComObject 'X509Enrollment.CX509ExtensionBasicConstraints.1'
-            $basicConstraints.InitializeEncode($false, -1)
-            $basicConstraints.Critical = $true
-            $extensions.Add($basicConstraints)
-
-            $key = New-Object -ComObject 'X509Enrollment.CX509PrivateKey.1'
-            $algorithmId = New-Object -ComObject 'X509Enrollment.CObjectId.1'
-            $publicKeyAlgorithm = [System.Security.Cryptography.Oid]::FromFriendlyName('RSA', [System.Security.Cryptography.OidGroup]::PublicKeyAlgorithm)
-            $algorithmId.InitializeFromValue($publicKeyAlgorithm.Value)
-
-            $key.ProviderName = 'Microsoft RSA SChannel Cryptographic Provider'
-            $key.Algorithm = $algorithmId
-            $key.KeySpec = 1
-            $key.Length = $remoteKeyLength
-            $key.SecurityDescriptor = 'D:PAI(A;;0xd01f01ff;;;SY)(A;;0xd01f01ff;;;BA)(A;;0x80120089;;;NS)'
-            $key.MachineContext = 1
-            $key.ExportPolicy = 0
-            $key.Create()
-
-            $subject = New-Object -ComObject 'X509Enrollment.CX500DistinguishedName.1'
-            $subject.Encode(("CN={0}" -f $env:COMPUTERNAME), 0)
-
-            $request = New-Object -ComObject 'X509Enrollment.CX509CertificateRequestCertificate.1'
-            $request.InitializeFromPrivateKey(2, $key, [string]::Empty)
-            $request.Subject = $subject
-            $request.Issuer = $request.Subject
-            $request.NotBefore = Get-Date
-            $request.NotAfter = $remoteValidUntil
-
-            foreach ($extension in $extensions) {
-                $request.X509Extensions.Add($extension)
+            # Remote Desktop rejects certificates whose key uses the legacy SChannel provider, so use the default one.
+            $certificateParameters = @{
+                Type              = 'SSLServerAuthentication'
+                Subject           = "CN=$env:COMPUTERNAME"
+                DnsName           = $env:COMPUTERNAME
+                FriendlyName      = "$env:COMPUTERNAME RDP"
+                KeyAlgorithm      = 'RSA'
+                KeyLength         = $using:KeyLength
+                KeyExportPolicy   = 'NonExportable'
+                HashAlgorithm     = $using:HashAlgorithm
+                NotAfter          = $using:ValidUntil
+                CertStoreLocation = 'Cert:\LocalMachine\My'
             }
+            $certificate = New-SelfSignedCertificate @certificateParameters
 
-            $signatureId = New-Object -ComObject 'X509Enrollment.CObjectId.1'
-            $hashAlgorithm = [System.Security.Cryptography.Oid]::FromFriendlyName($remoteAlgorithm, [System.Security.Cryptography.OidGroup]::HashAlgorithm)
-            $signatureId.InitializeFromValue($hashAlgorithm.Value)
-            $request.SignatureInformation.HashAlgorithm = $signatureId
-            $request.Encode()
-
-            $enrollment = New-Object -ComObject 'X509Enrollment.CX509Enrollment.1'
-            $enrollment.CertificateFriendlyName = '{0} RDP' -f $env:COMPUTERNAME
-            $enrollment.InitializeFromRequest($request)
-
-            $requestBlob = $enrollment.CreateRequest(1)
-            $enrollment.InstallResponse(2, $requestBlob, 1, [string]::Empty)
-
-            [byte[]]$certificateBytes = [System.Convert]::FromBase64String($requestBlob)
-            $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificateBytes)
-
-            $rdpSettings = Get-CimInstance -Namespace 'root\cimv2\TerminalServices' -ClassName 'Win32_TSGeneralSetting' -Filter 'TerminalName = "RDP-Tcp"'
-            $rdpSettings | Set-CimInstance -Property @{ SSLCertificateSHA1Hash = $certificate.Thumbprint } | Out-Null
+            Get-CimInstance -Namespace 'root\cimv2\TerminalServices' -ClassName 'Win32_TSGeneralSetting' -Filter 'TerminalName = "RDP-Tcp"' |
+                Set-CimInstance -Property @{ SSLCertificateSHA1Hash = $certificate.Thumbprint }
 
             [pscustomobject]@{
                 ComputerName = $env:COMPUTERNAME

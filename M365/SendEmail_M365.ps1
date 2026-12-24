@@ -68,8 +68,8 @@ switch ($PSCmdlet.ParameterSetName) {
 }
 
 $toRecipients = @($To | ForEach-Object { @{ EmailAddress = @{ Address = $_.Address } } })
-$ccRecipients = @($Cc | ForEach-Object { @{ EmailAddress = @{ Address = $_.Address } } })
-$attachments = @($AttachmentPath | ForEach-Object {
+$ccRecipients = @($Cc | Where-Object { $_ } | ForEach-Object { @{ EmailAddress = @{ Address = $_.Address } } })
+$attachments = @($AttachmentPath | Where-Object { $_ } | ForEach-Object {
         $file = Get-Item -LiteralPath $_ -ErrorAction Stop
         $contentType = switch ($file.Extension.ToLowerInvariant()) {
             '.csv' { 'text/csv' }

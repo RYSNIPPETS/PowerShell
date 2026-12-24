@@ -57,7 +57,7 @@ $users = @($userMap.Values | ForEach-Object {
 $report = $users | Select-Object SamAccountName, Enabled, PasswordExpired, PasswordNeverExpires, LastLogonDate, DistinguishedName
 
 if ($ExportPath) {
-    $report | Export-Csv -LiteralPath $ExportPath -NoTypeInformation -Encoding utf8NoBOM
+    $report | Export-Csv -LiteralPath $ExportPath -Encoding utf8NoBOM
 }
 if ($Remove) {
     foreach ($user in $users) {

@@ -14,6 +14,6 @@ $parameters = @{}
 if ($ComputerName) { $parameters.ComputerName = $ComputerName }
 $updates = Get-HotFix @parameters | Sort-Object InstalledOn -Descending
 if ($OutputPath) {
-    $updates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8
+    $updates | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8
 }
 $updates

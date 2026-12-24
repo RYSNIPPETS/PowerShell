@@ -17,6 +17,6 @@ foreach ($moduleName in $Module) {
     $outputPath = Join-Path $OutputDirectory "$safeName.csv"
     Get-Command -Module $moduleName -ErrorAction Stop |
         Select-Object Name, ModuleName, Version, Visibility, CommandType, Definition |
-        Export-Csv -LiteralPath $outputPath -NoTypeInformation -Encoding utf8
+        Export-Csv -LiteralPath $outputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8
     Get-Item -LiteralPath $outputPath
 }

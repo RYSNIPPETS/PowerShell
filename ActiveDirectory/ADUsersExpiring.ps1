@@ -18,5 +18,5 @@ $parameters = @{ UsersOnly = $true; AccountExpiring = $true }
 if ($TimeSpan) { $parameters.TimeSpan = $TimeSpan }
 if ($SearchBase) { $parameters.SearchBase = $SearchBase }
 $accounts = Search-ADAccount @parameters | Select-Object SamAccountName, Enabled, AccountExpirationDate, LastLogonDate, DistinguishedName
-if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $accounts

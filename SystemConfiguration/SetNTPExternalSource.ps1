@@ -21,7 +21,7 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 
 $peerList = $Peer -join ' '
 
-& "$env:SystemRoot\System32\w32tm.exe" /config "/manualpeerlist:$peerList" /syncfromflags:manual "/reliable:$($Reliable.IsPresent.ToString().ToUpperInvariant())" /update
+& "$env:SystemRoot\System32\w32tm.exe" /config "/manualpeerlist:$peerList" /syncfromflags:manual "/reliable:$(if ($Reliable) { 'YES' } else { 'NO' })" /update
 if ($LASTEXITCODE -ne 0) {
     throw "w32tm.exe failed with exit code $LASTEXITCODE."
 }

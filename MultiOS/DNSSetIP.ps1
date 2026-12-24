@@ -54,7 +54,11 @@ elseif ($IsLinux) {
         }
     }
     elseif (Get-Command nmcli -CommandType Application -ErrorAction SilentlyContinue) {
-        if (-not $Interface) { throw 'Specify NetworkManager connection names with -Interface.' }
+        if (-not $Interface) {
+            $device = (& ip route show default | Select-Object -First 1) -replace '^.*\sdev\s+(\S+).*$', '$1'
+            if ($device) { $Interface = @(& nmcli --get-values GENERAL.CONNECTION device show $device) }
+            if (-not $Interface) { throw 'No default connection was found. Specify NetworkManager connection names with -Interface.' }
+        }
         foreach ($connection in $Interface) {
             $ipv4 = @($ServerAddress | Where-Object AddressFamily -EQ InterNetwork).IPAddressToString -join ','
             $ipv6 = @($ServerAddress | Where-Object AddressFamily -EQ InterNetworkV6).IPAddressToString -join ','

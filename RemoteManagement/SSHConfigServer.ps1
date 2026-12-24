@@ -14,6 +14,9 @@ param(
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
+# DISM cmdlets hang in the Microsoft Store version of PowerShell 7, so run them through Windows PowerShell there.
+if ($PSHOME -like '*\WindowsApps\*') { Import-Module Dism -UseWindowsPowerShell -WarningAction SilentlyContinue }
+
 $capability = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' -ErrorAction Stop |
     Select-Object -First 1
 if (-not $capability) {

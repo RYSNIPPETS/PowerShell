@@ -69,7 +69,7 @@ if ($ExportDirectory) {
     New-Item -ItemType Directory -Path $ExportDirectory -Force | Out-Null
     foreach ($categoryName in 'Inactive', 'Expired', 'Disabled') {
         $report | Where-Object Category -EQ $categoryName |
-            Export-Csv -LiteralPath (Join-Path $ExportDirectory "$categoryName`Users.csv") -NoTypeInformation -Encoding utf8NoBOM
+            Export-Csv -LiteralPath (Join-Path $ExportDirectory "$categoryName`Users.csv") -Encoding utf8NoBOM
     }
 }
 

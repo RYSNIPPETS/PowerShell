@@ -36,7 +36,7 @@ try {
 
     $users = $users | Select-Object Id, Title, Email, LoginName, PrincipalType, IsSiteAdmin
     if ($OutputPath) {
-        $users | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8NoBOM
+        $users | Export-Csv -LiteralPath $OutputPath -Encoding utf8NoBOM
         Get-Item -LiteralPath $OutputPath
     }
     else {

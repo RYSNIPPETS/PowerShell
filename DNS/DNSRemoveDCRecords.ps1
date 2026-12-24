@@ -25,7 +25,7 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 $normalizedName = $DomainControllerName.TrimEnd('.') + '.'
 $records = Get-DnsServerResourceRecord -ComputerName $ComputerName -ZoneName $ZoneName
 foreach ($record in $records) {
-    $recordValues = @($record.RecordData.PSObject.Properties.Value | ForEach-Object { $_.ToString() })
+    $recordValues = @($record.RecordData.CimInstanceProperties.Value | Where-Object { $null -ne $_ } | ForEach-Object { $_.ToString() })
     $matchesName = $recordValues -contains $normalizedName -or $recordValues -contains $DomainControllerName.TrimEnd('.')
     $matchesAddress = $IPAddress -and $recordValues -contains $IPAddress.IPAddressToString
     if (-not ($matchesName -or $matchesAddress)) { continue }

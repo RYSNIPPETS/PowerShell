@@ -20,5 +20,5 @@ if ($SearchBase) { $parameters.SearchBase = $SearchBase }
 $users = Get-ADUser @parameters |
     Select-Object SamAccountName, DisplayName, UserPrincipalName, WhenCreated, PasswordLastSet, PasswordNeverExpires, LastLogonDate,
     @{Name = 'MemberOf'; Expression = { $_.MemberOf -join ';' } }
-if ($OutputPath) { $users | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $users | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $users

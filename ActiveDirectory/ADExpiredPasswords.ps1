@@ -15,5 +15,5 @@ param(
 $parameters = @{ UsersOnly = $true; PasswordExpired = $true }
 if ($SearchBase) { $parameters.SearchBase = $SearchBase }
 $accounts = Search-ADAccount @parameters | Select-Object Name, SamAccountName, Enabled, PasswordExpired, PasswordNeverExpires, LastLogonDate
-if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $accounts

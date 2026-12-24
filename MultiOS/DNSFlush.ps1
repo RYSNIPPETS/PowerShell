@@ -38,7 +38,11 @@ elseif ($IsLinux) {
         $resolver = @('systemd-resolved', 'nscd', 'dnsmasq') |
             Where-Object { (& systemctl is-active $_ 2>$null) -eq 'active' } |
             Select-Object -First 1
-        if (-not $resolver) { throw 'No supported active DNS caching service was found.' }
+        if (-not $resolver) {
+            # Debian, for example, has no DNS cache by default, so there is nothing to clear.
+            Write-Warning 'No supported active DNS caching service was found.'
+            return [pscustomobject]@{ ComputerName = [Environment]::MachineName; Method = $null; Cleared = $false }
+        }
         & systemctl restart $resolver
         $method = "systemctl restart $resolver"
     }

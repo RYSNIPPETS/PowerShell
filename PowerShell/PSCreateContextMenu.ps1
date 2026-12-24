@@ -7,7 +7,11 @@
 
 [CmdletBinding()]
 param(
-    [string]$PowerShellPath = (Join-Path $PSHOME 'pwsh.exe'),
+    # The Microsoft Store version installs to a folder that changes with each update, so use its fixed alias.
+    [string]$PowerShellPath = $(
+        if ($PSHOME -like '*\WindowsApps\*') { Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe' }
+        else { Join-Path $PSHOME 'pwsh.exe' }
+    ),
 
     [Parameter(DontShow)]
     [switch]$Confirm

@@ -39,9 +39,6 @@ try {
         $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
         if (-not $service) { continue }
         $serviceStates[$serviceName] = $service.Status
-        if ($service.Status -ne 'Stopped') {
-            Stop-Service -Name $serviceName -Force -ErrorAction Stop
-        }
     }
 
     if ($ClearBitsQueue) {
@@ -61,7 +58,19 @@ try {
         if (-not (Test-Path -LiteralPath $cachePath)) { continue }
         $backupPath = "$cachePath.$timestamp.bak"
 
-        Move-Item -LiteralPath $cachePath -Destination $backupPath -ErrorAction Stop
+        # Windows restarts these services on demand, so stop them right before each move and retry.
+        # Directory.Move renames the folder or fails; Move-Item can leave it half copied.
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                Stop-Service -Name @($serviceStates.Keys) -Force -ErrorAction Stop
+                [IO.Directory]::Move($cachePath, $backupPath)
+                break
+            }
+            catch {
+                if ($attempt -ge 10) { throw }
+                Start-Sleep -Milliseconds 500
+            }
+        }
         $backups.Add([pscustomobject]@{ OriginalPath = $cachePath; BackupPath = $backupPath })
     }
 

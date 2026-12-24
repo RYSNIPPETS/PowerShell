@@ -31,16 +31,16 @@ $connectParameters = @{ AppId = $AppId; CertificateThumbprint = $CertificateThum
 Connect-ExchangeOnline @connectParameters
 
 try {
-    $organization = Get-OrganizationConfig
-    if ($EnsureEnabled -and $organization.AuditDisabled) {
+    $organizationConfig = Get-OrganizationConfig
+    if ($EnsureEnabled -and $organizationConfig.AuditDisabled) {
         Set-OrganizationConfig -AuditDisabled:$false
-        $organization = Get-OrganizationConfig
+        $organizationConfig = Get-OrganizationConfig
     }
 
     [pscustomobject]@{
-        Organization    = $organization.Name
-        AuditDisabled   = $organization.AuditDisabled
-        DefaultAuditSet = $organization.DefaultAuditSet
+        Organization    = $organizationConfig.Name
+        AuditDisabled   = $organizationConfig.AuditDisabled
+        DefaultAuditSet = $organizationConfig.DefaultAuditSet
     }
 }
 finally {

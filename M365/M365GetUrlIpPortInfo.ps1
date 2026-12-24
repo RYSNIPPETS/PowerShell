@@ -42,6 +42,6 @@ $proj = $data | ForEach-Object {
 $results = @($proj | Sort-Object serviceArea, id)
 
 if ($OutCsv) {
-    $results | Export-Csv -NoTypeInformation -LiteralPath $OutCsv -Encoding utf8NoBOM
+    $results | Export-Csv -LiteralPath $OutCsv -Encoding utf8NoBOM
 }
 $results

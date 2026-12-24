@@ -140,7 +140,7 @@ if ($ExportPath) {
         New-Item -ItemType Directory -Path $exportDirectory -Force | Out-Null
     }
 
-    $rows | Export-Csv -Path $ExportPath -NoTypeInformation -Encoding UTF8
+    $rows | Export-Csv -Path $ExportPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding UTF8
 }
 
 $rows

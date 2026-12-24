@@ -18,5 +18,5 @@ param(
 $parameters = @{ UsersOnly = $true; AccountInactive = $true; TimeSpan = [timespan]::FromDays($InactiveDays) }
 if ($SearchBase) { $parameters.SearchBase = $SearchBase }
 $accounts = Search-ADAccount @parameters | Select-Object Name, SamAccountName, Enabled, LastLogonDate, DistinguishedName
-if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $accounts | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $accounts

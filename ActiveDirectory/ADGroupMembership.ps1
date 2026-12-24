@@ -37,5 +37,5 @@ $rows = foreach ($adGroup in $groups) {
         }
     }
 }
-if ($OutputPath) { $rows | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding utf8 }
+if ($OutputPath) { $rows | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -WarningAction SilentlyContinue -Encoding utf8 }
 $rows

@@ -27,11 +27,11 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 
 $adprep = Get-Command $AdPrepPath -ErrorAction Stop
 foreach ($item in $Stage) {
-    $arguments = switch ($item) {
+    $arguments = @(switch ($item) {
         'ForestPrep' { @('/forestprep') }
         'DomainPrep' { @('/domainprep') }
         'GroupPolicyPrep' { @('/domainprep', '/gpprep') }
-    }
+    })
 
     & $adprep.Source @arguments
     if ($LASTEXITCODE -ne 0) { throw "ADPrep $item failed with exit code $LASTEXITCODE." }
