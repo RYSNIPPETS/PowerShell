@@ -71,7 +71,14 @@ function Set-WindowsStaticAddress {
         else { "address $(@($old.Addresses | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ', '), gateway $($old.Gateways.NextHop -join ', ')" }
         try {
             Remove-WindowsStaticAddress -InterfaceIndex $index -Setting (Get-WindowsStaticAddress -InterfaceIndex $index)
-            if ($usedDhcp) { Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -Dhcp Enabled -ErrorAction Stop }
+            if ($usedDhcp) {
+                Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -Dhcp Enabled -ErrorAction Stop
+                if ($adapter[0].Status -eq 'Up') {
+                    # Windows does not always ask for an address by itself after DHCP is turned back on.
+                    $null = ipconfig.exe /renew $adapter[0].Name
+                    if ($LASTEXITCODE -ne 0) { $oldText += ', but no address was received. To try again, run: ipconfig /renew' }
+                }
+            }
             else {
                 foreach ($address in $old.Addresses) {
                     $null = New-NetIPAddress -InterfaceIndex $index -IPAddress $address.IPAddress -PrefixLength $address.PrefixLength -SkipAsSource $address.SkipAsSource -AddressFamily IPv4 -ErrorAction Stop
