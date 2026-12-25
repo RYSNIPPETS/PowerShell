@@ -75,7 +75,9 @@ function Set-WindowsStaticAddress {
                 if ($adapter[0].Status -eq 'Up') {
                     # Windows does not always ask for an address by itself after DHCP is turned back on.
                     $null = ipconfig.exe /renew $adapter[0].Name
-                    if ($LASTEXITCODE -ne 0) { $oldText += ', but no address was received. To try again, run: ipconfig /renew' }
+                    # Look for the address itself, because ipconfig can report success without getting one.
+                    $lease = Get-NetIPAddress -InterfaceIndex $index -AddressFamily IPv4 -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object PrefixOrigin -EQ 'Dhcp'
+                    if (-not $lease) { $oldText += ', but no address was received. To try again, run: ipconfig /renew' }
                 }
             }
             else {
