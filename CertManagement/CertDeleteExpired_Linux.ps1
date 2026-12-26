@@ -1,6 +1,9 @@
 <#
 .SYNOPSIS
     Reports and optionally deletes expired certificate files on Linux.
+.DESCRIPTION
+    Follows links and deletes expired single-certificate targets, even outside the search path.
+    Skips certificate bundles and files containing additional data.
 #>
 
 #Requires -Version 7.5
@@ -25,6 +28,7 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 
 if (-not $IsLinux) { throw 'This script requires Linux.' }
 
+$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($directory in $SearchPath) {
     if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
         Write-Warning "Directory '$directory' was not found."
@@ -33,7 +37,9 @@ foreach ($directory in $SearchPath) {
     foreach ($file in Get-ChildItem -LiteralPath $directory -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object Extension -In $Extension) {
         try {
-            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            $target = $file.ResolveLinkTarget($true)?.FullName ?? $file.FullName
+            if (-not $seen.Add($target)) { continue }
+            $bytes = [IO.File]::ReadAllBytes($target)
             $certificate = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificate($bytes)
             try {
                 $notAfter = $certificate.NotAfter
@@ -59,9 +65,9 @@ foreach ($directory in $SearchPath) {
 
         $deleted = $false
         if ($Delete) {
-            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $target -Force -ErrorAction Stop
             $deleted = $true
         }
-        [pscustomobject]@{ FilePath = $file.FullName; NotAfter = $notAfter; Deleted = $deleted }
+        [pscustomobject]@{ FilePath = $target; NotAfter = $notAfter; Deleted = $deleted }
     }
 }

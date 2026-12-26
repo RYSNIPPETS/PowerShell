@@ -3,12 +3,16 @@
     Changes Microsoft Entra user principal names from a CSV file.
 .DESCRIPTION
     The CSV must contain UserId and NewUserPrincipalName columns.
+.PARAMETER ExpectedAccount
+    For an existing Graph connection, supply the signed-in user or app:client-id.
 #>
 
 #Requires -Modules Microsoft.Graph.Authentication, Microsoft.Graph.Users
 
 [CmdletBinding()]
-param(    [string]$ClientId,
+param(
+    [string]$ClientId,
+
     [string]$CertificateThumbprint,
 
     [Parameter(Mandatory)]
@@ -18,6 +22,8 @@ param(    [string]$ClientId,
     [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf })]
     [string]$Path,
 
+    [string]$ExpectedAccount,
+
     [Parameter(DontShow)]
     [switch]$Confirm
 )
@@ -25,7 +31,20 @@ param(    [string]$ClientId,
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
-$changes = @(Import-Csv -LiteralPath $Path)
+function Assert-GraphWriter {
+    param([string]$ExpectedTenant, [string]$ExpectedAccount)
+
+    $context = Get-MgContext -ErrorAction Stop
+    $account = if ($context.AuthType -eq 'AppOnly') {
+        if ($context.ClientId) { "app:$($context.ClientId)" }
+    }
+    else { $context.Account }
+    if (-not $ExpectedTenant -or -not $ExpectedAccount -or $context.TenantId -ne $ExpectedTenant -or $account -ne $ExpectedAccount) {
+        throw 'Supply the current tenant ID and -ExpectedAccount (user sign-in or app:client-id) before changing Microsoft Graph.'
+    }
+}
+
+$changes = @(Import-Csv -LiteralPath $Path -ErrorAction Stop)
 if (-not $changes) { throw "No records were found in '$Path'." }
 foreach ($change in $changes) {
     if (-not $change.UserId -or -not $change.NewUserPrincipalName) {
@@ -38,15 +57,14 @@ if ($ClientId -or $CertificateThumbprint) {
     if (-not ($TenantId -and $ClientId -and $CertificateThumbprint)) { throw 'Supply -TenantId, -ClientId and -CertificateThumbprint together.' }
     Connect-MgGraph -TenantId $TenantId -ClientId $ClientId -CertificateThumbprint $CertificateThumbprint -NoWelcome -ErrorAction Stop | Out-Null
     $ownsConnection = $true
-}
-else {
-    $context = Get-MgContext -ErrorAction Stop
-    if (-not $context -or ($TenantId -and $context.TenantId -ne $TenantId)) { throw 'Provide application certificate parameters or connect to the requested Graph tenant before calling this script.' }
+    $ExpectedAccount = "app:$ClientId"
 }
 
 try {
+    Assert-GraphWriter $TenantId $ExpectedAccount
     foreach ($change in $changes) {
-        Update-MgUser -UserId $change.UserId -UserPrincipalName $change.NewUserPrincipalName
+        Assert-GraphWriter $TenantId $ExpectedAccount
+        Update-MgUser -UserId $change.UserId -UserPrincipalName $change.NewUserPrincipalName -ErrorAction Stop
         [pscustomobject]@{
             UserId               = $change.UserId
             NewUserPrincipalName = $change.NewUserPrincipalName

@@ -47,7 +47,7 @@ if ($TrustPSGallery) {
 }
 
 foreach ($moduleName in $Name | Sort-Object -Unique) {
-    $installed = Get-InstalledPSResource -Name $moduleName -ErrorAction SilentlyContinue |
+    $installed = Get-InstalledPSResource -Name $moduleName -Scope $Scope -ErrorAction SilentlyContinue |
         Sort-Object Version -Descending |
         Select-Object -First 1
     if ($installed -and -not $UpdateExisting) {
@@ -63,5 +63,5 @@ foreach ($moduleName in $Name | Sort-Object -Unique) {
     }
 }
 
-Get-InstalledPSResource -Name $Name -ErrorAction SilentlyContinue |
+Get-InstalledPSResource -Name $Name -Scope $Scope -ErrorAction SilentlyContinue |
     Sort-Object Name, Version

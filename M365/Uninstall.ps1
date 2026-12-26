@@ -27,6 +27,14 @@ param(
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
+$installer = Get-Item -LiteralPath $SetupPath -ErrorAction Stop
+if ($installer -isnot [IO.FileInfo] -or $installer.Extension -ne '.exe') { throw 'Choose setup.exe from the Office Deployment Tool.' }
+$signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName -ErrorAction Stop
+if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
+    $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Microsoft Corporation') {
+    throw "$SetupPath needs a valid signature from Microsoft Corporation."
+}
+
 $displayLevel = if ($PSBoundParameters.ContainsKey('Silent') -and -not $Silent) { 'Full' } else { 'None' }
 $forceShutdown = if ($ForceAppShutdown) { 'TRUE' } else { 'FALSE' }
 $configuration = @"
@@ -37,11 +45,11 @@ $configuration = @"
 </Configuration>
 "@
 
-New-Item -ItemType Directory -Path $WorkDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $WorkDirectory -Force -ErrorAction Stop | Out-Null
 $configurationPath = Join-Path $WorkDirectory 'RemoveMicrosoft365.xml'
-$configuration | Set-Content -LiteralPath $configurationPath -Encoding utf8NoBOM
+$configuration | Set-Content -LiteralPath $configurationPath -Encoding utf8NoBOM -ErrorAction Stop
 
-$process = Start-Process -FilePath (Resolve-Path -LiteralPath $SetupPath).Path -ArgumentList '/configure', "`"$configurationPath`"" -Wait -PassThru
+$process = Start-Process -FilePath $installer.FullName -ArgumentList '/configure', "`"$configurationPath`"" -Wait -PassThru -ErrorAction Stop
 if ($process.ExitCode -notin 0, 3010) {
     throw "Office Deployment Tool failed with exit code $($process.ExitCode)."
 }

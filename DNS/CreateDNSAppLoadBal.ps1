@@ -144,8 +144,12 @@ begin {
         $Addresses = @(
             foreach ($value in $Addresses) {
                 if ([string]::IsNullOrWhiteSpace($value)) { continue }
-                $parsed = [ipaddress]::Parse($value.Trim())
-                if ($parsed.AddressFamily -ne $expectedFamily) { throw "Expected $Family address, received '$value'." }
+                $text = $value.Trim()
+                $parsed = $null
+                if (-not [ipaddress]::TryParse($text, [ref]$parsed) -or $parsed.AddressFamily -ne $expectedFamily -or
+                    $text -match '[%\[\]]' -or ($Family -eq 'IPv4' -and $text -ne $parsed.IPAddressToString)) {
+                    throw "Expected a complete $Family address, received '$value'."
+                }
                 $parsed.IPAddressToString
             }
         ) | Sort-Object -Unique

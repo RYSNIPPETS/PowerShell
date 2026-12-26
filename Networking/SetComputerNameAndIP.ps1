@@ -61,6 +61,8 @@ function Set-WindowsStaticAddress {
                 $state = "$((Get-NetIPAddress -InterfaceIndex $index -IPAddress $IPAddress -PolicyStore ActiveStore -ErrorAction Stop).AddressState)"
             } while ($state -eq 'Tentative' -and $clock.Elapsed.TotalSeconds -lt 10)
             if ($state -eq 'Duplicate') { throw "Another device already uses $IPAddress." }
+            if ($state -eq 'Tentative') { throw "The address $IPAddress is still tentative after 10 seconds." }
+            if ($state -ne 'Preferred') { throw "The address $IPAddress is not usable. Windows reported '$state'." }
         }
         Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses $DnsServerAddress.IPAddressToString -ErrorAction Stop
     }

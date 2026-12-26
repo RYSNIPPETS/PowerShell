@@ -3,6 +3,8 @@
 <#
 .SYNOPSIS
     Sends email through Microsoft Graph using delegated or application authentication.
+.PARAMETER ExpectedAccount
+    For an existing Graph connection, supply the signed-in user or app:client-id.
 #>
 
 [CmdletBinding(DefaultParameterSetName = 'ExistingContext')]
@@ -44,12 +46,27 @@ param(
 
     [switch]$UseDeviceCode,
 
+    [string]$ExpectedAccount,
+
     [Parameter(DontShow)]
     [switch]$Confirm
 )
 
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
+
+function Assert-GraphWriter {
+    param([string]$ExpectedTenant, [string]$ExpectedAccount)
+
+    $context = Get-MgContext -ErrorAction Stop
+    $account = if ($context.AuthType -eq 'AppOnly') {
+        if ($context.ClientId) { "app:$($context.ClientId)" }
+    }
+    else { $context.Account }
+    if (-not $ExpectedTenant -or -not $ExpectedAccount -or $context.TenantId -ne $ExpectedTenant -or $account -ne $ExpectedAccount) {
+        throw 'Supply the current tenant ID and -ExpectedAccount (user sign-in or app:client-id) before changing Microsoft Graph.'
+    }
+}
 
 $connectParameters = @{ TenantId = $TenantId; NoWelcome = $true }
 switch ($PSCmdlet.ParameterSetName) {
@@ -62,8 +79,7 @@ switch ($PSCmdlet.ParameterSetName) {
     }
     default {
         if ($UseDeviceCode) { throw 'Use application authentication or an existing Graph context.' }
-        $context = Get-MgContext -ErrorAction Stop
-        if (-not $context -or $context.TenantId -ne $TenantId) { throw 'Connect to the requested tenant or supply application credentials.' }
+        Assert-GraphWriter $TenantId $ExpectedAccount
     }
 }
 
@@ -91,7 +107,10 @@ $attachments = @($AttachmentPath | Where-Object { $_ } | ForEach-Object {
         }
     })
 
-if ($PSCmdlet.ParameterSetName -ne 'ExistingContext') { Connect-MgGraph @connectParameters -ErrorAction Stop | Out-Null }
+if ($PSCmdlet.ParameterSetName -ne 'ExistingContext') {
+    Connect-MgGraph @connectParameters -ErrorAction Stop | Out-Null
+    $ExpectedAccount = "app:$ClientId"
+}
 try {
     $message = @{
         Subject      = $Subject
@@ -101,7 +120,8 @@ try {
     if ($ccRecipients.Count -gt 0) { $message.CcRecipients = $ccRecipients }
     if ($attachments.Count -gt 0) { $message.Attachments = $attachments }
 
-    Send-MgUserMail -UserId $SenderUserPrincipalName -Message $message -SaveToSentItems:$SaveToSentItems
+    Assert-GraphWriter $TenantId $ExpectedAccount
+    Send-MgUserMail -UserId $SenderUserPrincipalName -Message $message -SaveToSentItems:$SaveToSentItems -ErrorAction Stop
 }
 finally {
     if ($PSCmdlet.ParameterSetName -ne 'ExistingContext') { Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null }

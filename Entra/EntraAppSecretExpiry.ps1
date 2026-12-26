@@ -102,7 +102,7 @@ try {
             Get-CredentialRow -Application $application -Collection 'applications' -Type 'Certificate' -Entry $application.keyCredentials
         }
         if ($IncludeSaml) {
-            foreach ($principal in Get-GraphItem -Uri "$api/servicePrincipals?`$select=id,appId,displayName,preferredSingleSignOnMode,keyCredentials&`$top=500") {
+            foreach ($principal in Get-GraphItem -Uri "$api/servicePrincipals?`$select=id,appId,displayName,preferredSingleSignOnMode,keyCredentials&`$top=100") {
                 if ($principal.preferredSingleSignOnMode -ne 'saml') { continue }
                 # Each signing certificate is stored twice, once to sign and once to verify.
                 Get-CredentialRow -Application $principal -Collection 'servicePrincipals' -Type 'SAML' -Entry @($principal.keyCredentials | Where-Object usage -EQ 'Verify')

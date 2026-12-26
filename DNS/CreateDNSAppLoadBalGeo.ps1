@@ -7,7 +7,9 @@
    - Validates zone existence on the target DNS server
    - (Optionally) health-probes backends (TCP/HTTP) before adding
    - Adds missing A/AAAA records, and (optionally) removes extras in -ReplaceExisting mode
-   - Sets TTL per-record
+   - Sets TTL when adding records
+  Rows for the same zone and record are combined. Conflicting settings stop the entire
+  import before any changes. Use fully specified IPv4 addresses.
   Uses DnsServer module (no dnscmd). Works on Windows PowerShell 5.1 and PowerShell 7+.
 
 .INPUT FORMAT
@@ -34,10 +36,10 @@
 
 .EXAMPLE
   # From CSV on local DNS server
-  .\CreateDNSAppLoadBalGen.ps1 -Csv .\records.csv
+  .\CreateDNSAppLoadBalGeo.ps1 -Csv .\records.csv
 
   # From CSV, force replace and enable health checks (overrides per-record flags)
-  .\CreateDNSAppLoadBalGen.ps1 -Csv .\records.csv -ReplaceExisting -HealthProbe -ProbeType TCP -ProbePort 443
+  .\CreateDNSAppLoadBalGeo.ps1 -Csv .\records.csv -ReplaceExisting -HealthProbe -ProbeType TCP -ProbePort 443
 
 .EXAMPLE
 ZoneName,RecordName,IPv4,IPv6,TTL,ReplaceExisting,HealthProbe,ProbeType,ProbePort,ProbePath
@@ -63,7 +65,7 @@ param(
     [string] $DnsServer = $env:COMPUTERNAME,
 
     # Global overrides (optional). If supplied, these supersede values in the plan.
-    [Nullable[int]] $TTL,
+    [ValidateRange(1, 86400)] [Nullable[int]] $TTL,
     [switch] $ReplaceExisting,
     [switch] $HealthProbe,
     [ValidateSet('TCP', 'HTTP')] [string] $ProbeType,
@@ -82,6 +84,21 @@ begin {
     if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
 
     $ErrorActionPreference = 'Stop'
+    function Convert-PlanAddress {
+        param([string[]]$Addresses, [string]$Family)
+        $expectedFamily = if ($Family -eq 'IPv4') { 'InterNetwork' } else { 'InterNetworkV6' }
+        foreach ($value in $Addresses -split ';') {
+            if ([string]::IsNullOrWhiteSpace($value)) { continue }
+            $text = $value.Trim()
+            $parsed = $null
+            if (-not [ipaddress]::TryParse($text, [ref]$parsed) -or $parsed.AddressFamily -ne $expectedFamily -or
+                $text -match '[%\[\]]' -or ($Family -eq 'IPv4' -and $text -ne $parsed.IPAddressToString)) {
+                throw "Expected a complete $Family address, received '$value'."
+            }
+            $parsed.IPAddressToString
+        }
+    }
+
     function Convert-Plan {
         param(
             [hashtable]$Overrides,
@@ -89,44 +106,51 @@ begin {
             [string]$CsvPath,
             [string]$JsonPath
         )
-        switch ($InputFormat) {
-            'CSV' {
-                if (-not (Test-Path $CsvPath)) { throw "CSV not found: $CsvPath" }
-                $rows = Import-Csv -Path $CsvPath
-                foreach ($r in $rows) {
-                    [pscustomobject]@{
-                        ZoneName        = $r.ZoneName
-                        RecordName      = $r.RecordName
-                        IPv4            = if ($r.IPv4) { $r.IPv4 -split ';' } else { @() }
-                        IPv6            = if ($r.IPv6) { $r.IPv6 -split ';' } else { @() }
-                        TTL             = if ($Overrides.TTL) { $Overrides.TTL } elseif ($r.TTL) { [int]$r.TTL } else { 60 }
-                        ReplaceExisting = if ($Overrides.ReplaceExisting) { $true } elseif ($r.ReplaceExisting) { [bool]::Parse($r.ReplaceExisting) } else { $false }
-                        HealthProbe     = if ($Overrides.HealthProbe) { $true } elseif ($r.HealthProbe) { [bool]::Parse($r.HealthProbe) } else { $false }
-                        ProbeType       = if ($Overrides.ProbeType) { $Overrides.ProbeType } elseif ($r.ProbeType) { $r.ProbeType } else { 'TCP' }
-                        ProbePort       = if ($Overrides.ProbePort) { [int]$Overrides.ProbePort } elseif ($r.ProbePort) { [int]$r.ProbePort } else { $null }
-                        ProbePath       = if ($Overrides.ProbePath) { $Overrides.ProbePath } elseif ($r.ProbePath) { $r.ProbePath } else { '/' }
-                    }
-                }
+        $rows = if ($InputFormat -eq 'CSV') { Import-Csv -LiteralPath $CsvPath }
+        else { Get-Content -LiteralPath $JsonPath -Raw | ConvertFrom-Json }
+
+        # Validate all rows and merge each name once before any records can be removed.
+        $byName = [ordered]@{}
+        foreach ($r in $rows) {
+            $zone = "$($r.ZoneName)".Trim().TrimEnd('.')
+            $name = "$($r.RecordName)".Trim().TrimEnd('.')
+            if (-not $zone -or -not $name -or "$name.$zone" -match '\s|^\.|\.\.') {
+                throw 'Each row needs a valid ZoneName and RecordName.'
             }
-            'JSON' {
-                if (-not (Test-Path $JsonPath)) { throw "JSON not found: $JsonPath" }
-                $rows = Get-Content $JsonPath -Raw | ConvertFrom-Json
-                foreach ($r in $rows) {
-                    [pscustomobject]@{
-                        ZoneName        = $r.ZoneName
-                        RecordName      = $r.RecordName
-                        IPv4            = @($r.IPv4) | Where-Object { $_ }
-                        IPv6            = @($r.IPv6) | Where-Object { $_ }
-                        TTL             = if ($Overrides.TTL) { $Overrides.TTL } elseif ($r.TTL) { [int]$r.TTL } else { 60 }
-                        ReplaceExisting = if ($Overrides.ReplaceExisting) { $true } else { [bool]$r.ReplaceExisting }
-                        HealthProbe     = if ($Overrides.HealthProbe) { $true } else { [bool]$r.HealthProbe }
-                        ProbeType       = if ($Overrides.ProbeType) { $Overrides.ProbeType } elseif ($r.ProbeType) { $r.ProbeType } else { 'TCP' }
-                        ProbePort       = if ($Overrides.ProbePort) { [int]$Overrides.ProbePort } elseif ($r.ProbePort) { [int]$r.ProbePort } else { $null }
-                        ProbePath       = if ($Overrides.ProbePath) { $Overrides.ProbePath } elseif ($r.ProbePath) { $r.ProbePath } else { '/' }
-                    }
-                }
+            $v4 = @(Convert-PlanAddress -Addresses $r.IPv4 -Family IPv4)
+            $v6 = @(Convert-PlanAddress -Addresses $r.IPv6 -Family IPv6)
+            if (-not $v4 -and -not $v6) { throw "No backend addresses supplied for '$name.$zone'." }
+            $record = [pscustomobject]@{
+                ZoneName        = $zone
+                RecordName      = $name
+                IPv4            = $v4
+                IPv6            = $v6
+                TTL             = if ($Overrides.TTL) { $Overrides.TTL } elseif ("$($r.TTL)") { [int]::Parse("$($r.TTL)") } else { 60 }
+                ReplaceExisting = $Overrides.ReplaceExisting -or ("$($r.ReplaceExisting)" -and [bool]::Parse("$($r.ReplaceExisting)"))
+                HealthProbe     = $Overrides.HealthProbe -or ("$($r.HealthProbe)" -and [bool]::Parse("$($r.HealthProbe)"))
+                ProbeType       = if ($Overrides.ProbeType) { $Overrides.ProbeType } elseif ($r.ProbeType) { "$($r.ProbeType)".ToUpperInvariant() } else { 'TCP' }
+                ProbePort       = if ($Overrides.ProbePort) { $Overrides.ProbePort } elseif ("$($r.ProbePort)") { [int]::Parse("$($r.ProbePort)") }
+                ProbePath       = if ($Overrides.ProbePath) { $Overrides.ProbePath } elseif ($r.ProbePath) { $r.ProbePath } else { '/' }
             }
+            if ($record.TTL -lt 1 -or $record.TTL -gt 86400) { throw "Invalid TTL for '$name.$zone'." }
+            if ($record.ProbeType -notin 'TCP', 'HTTP') { throw "Invalid ProbeType for '$name.$zone'." }
+            if ($null -ne $record.ProbePort -and ($record.ProbePort -lt 1 -or $record.ProbePort -gt 65535)) { throw "Invalid ProbePort for '$name.$zone'." }
+            if ($record.HealthProbe -and -not $record.ProbePort) {
+                if ($record.ProbeType -eq 'TCP') { throw "A TCP probe needs a ProbePort for '$name.$zone'." }
+                $record.ProbePort = 80
+            }
+            $key = "$zone`0$name"
+            if ($byName.Contains($key)) {
+                $saved = $byName[$key]
+                foreach ($setting in 'TTL', 'ReplaceExisting', 'HealthProbe', 'ProbeType', 'ProbePort', 'ProbePath') {
+                    if ($saved.$setting -cne $record.$setting) { throw "Conflicting $setting settings for '$name.$zone'." }
+                }
+                $saved.IPv4 += $v4
+                $saved.IPv6 += $v6
+            }
+            else { $byName[$key] = $record }
         }
+        $byName.Values
     }
 
     function Test-Tcp {
@@ -159,21 +183,12 @@ begin {
     function Test-Healthy {
         param(
             [string[]]$Addresses,
-            [ValidateSet('IPv4', 'IPv6')][string]$Family,
             [bool]$Enabled,
             [ValidateSet('TCP', 'HTTP')][string]$ProbeType,
             [Nullable[int]]$ProbePort,
             [string]$ProbePath
         )
-        $expectedFamily = if ($Family -eq 'IPv4') { 'InterNetwork' } else { 'InterNetworkV6' }
-        $Addresses = @(
-            foreach ($value in $Addresses) {
-                if ([string]::IsNullOrWhiteSpace($value)) { continue }
-                $parsed = [ipaddress]::Parse($value.Trim())
-                if ($parsed.AddressFamily -ne $expectedFamily) { throw "Expected $Family address, received '$value'." }
-                $parsed.IPAddressToString
-            }
-        ) | Sort-Object -Unique
+        $Addresses = @($Addresses | Sort-Object -Unique)
         if (-not $Enabled -or -not $Addresses -or $Addresses.Count -eq 0) {
             $Addresses | Where-Object { $_ }
             return
@@ -194,7 +209,10 @@ begin {
     function Get-Current {
         param([string]$Zone, [string]$Name, [string]$Type)
         try { Get-DnsServerResourceRecord -ComputerName $DnsServer -ZoneName $Zone -Name $Name -RRType $Type -ErrorAction Stop }
-        catch { @() }
+        catch {
+            if ($_.CategoryInfo.Category -ne 'ObjectNotFound' -and $_.FullyQualifiedErrorId -notmatch 'WIN32 (9701|9714)\b') { throw }
+            @()
+        }
     }
 
     # Compose overrides
@@ -208,7 +226,7 @@ begin {
     }
 
     # Load and normalize the plan
-    $plan = Convert-Plan -Overrides $ovr -InputFormat $PSCmdlet.ParameterSetName -CsvPath $Csv -JsonPath $Json
+    $plan = @(Convert-Plan -Overrides $ovr -InputFormat $PSCmdlet.ParameterSetName -CsvPath $Csv -JsonPath $Json)
     if (-not $plan -or $plan.Count -eq 0) { throw "No records found in input." }
 
     # Validate zones exist up front
@@ -230,8 +248,8 @@ process {
             $ttlSec = if ($rec.TTL) { [int]$rec.TTL } else { 60 }
 
             # Filter healthy addresses if requested
-            $ipv4 = @(Test-Healthy -Addresses $rec.IPv4 -Family IPv4 -Enabled $rec.HealthProbe -ProbeType $rec.ProbeType -ProbePort $rec.ProbePort -ProbePath $rec.ProbePath)
-            $ipv6 = @(Test-Healthy -Addresses $rec.IPv6 -Family IPv6 -Enabled $rec.HealthProbe -ProbeType $rec.ProbeType -ProbePort $rec.ProbePort -ProbePath $rec.ProbePath)
+            $ipv4 = @(Test-Healthy -Addresses $rec.IPv4 -Enabled $rec.HealthProbe -ProbeType $rec.ProbeType -ProbePort $rec.ProbePort -ProbePath $rec.ProbePath)
+            $ipv6 = @(Test-Healthy -Addresses $rec.IPv6 -Enabled $rec.HealthProbe -ProbeType $rec.ProbeType -ProbePort $rec.ProbePort -ProbePath $rec.ProbePath)
 
             if (-not $ipv4 -and -not $ipv6) { throw "No backend addresses supplied for '$fqdn'." }
 

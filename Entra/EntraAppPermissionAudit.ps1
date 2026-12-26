@@ -90,7 +90,7 @@ try {
 
     $api = 'https://graph.microsoft.com/v1.0'
     $principals = @{}
-    Get-GraphItem -Uri "$api/servicePrincipals?`$select=id,appId,displayName,accountEnabled,appOwnerOrganizationId,servicePrincipalType,verifiedPublisher&`$top=999" | ForEach-Object { $principals[$_.id] = $_ }
+    Get-GraphItem -Uri "$api/servicePrincipals?`$select=id,appId,displayName,accountEnabled,appOwnerOrganizationId,servicePrincipalType,verifiedPublisher&`$top=100" | ForEach-Object { $principals[$_.id] = $_ }
 
     # One entry for each application, resource and kind of access.
     $found = @{}

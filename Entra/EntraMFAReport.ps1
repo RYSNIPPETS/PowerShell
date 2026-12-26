@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Shows how well each Microsoft Entra user is protected by multifactor authentication, administrators first.
+    Shows each Entra user’s registered methods and MFA capability, administrators first.
 .DESCRIPTION
     Rates each user by the best sign-in method they have registered:
       PhishingResistant  Passkey, security key, Windows Hello for Business or macOS platform credential.
@@ -8,7 +8,7 @@
       Weak               Text message or phone call only.
       None               No multifactor method.
 
-    A registered method is not always used. Conditional Access decides when it is required. WeakAlternative is true
+    IsMfaCapable reports whether policy allows a registered MFA method. It does not show enforcement. WeakAlternative is true
     when a user with a better method can still fall back to a phone. Certificate-based authentication is not in
     this data, so users who rely on it can appear as None.
 
@@ -17,7 +17,7 @@
     Uses the current Microsoft Graph connection, or connects as an application with a certificate.
     This script changes nothing.
 .PARAMETER GapsOnly
-    Return only administrators without a phishing-resistant method, and other users rated Weak or None.
+    Include users without confirmed MFA capability, users rated Weak or None and administrators without a phishing-resistant method.
 .EXAMPLE
     Connect-MgGraph -Scopes AuditLog.Read.All
     ./EntraMFAReport.ps1 -GapsOnly
@@ -83,13 +83,13 @@ try {
             Rating            = $rating
             WeakAlternative   = $phone.Count -gt 0 -and $rating -in 'Strong', 'PhishingResistant'
             Methods           = $methods
-            DefaultMethod     = $_.defaultMfaMethod
+            DefaultMethod     = $_.userPreferredMethodForSecondaryAuthentication ?? $_.defaultMfaMethod
             IsMfaCapable      = $_.isMfaCapable
             LastUpdated       = $_.lastUpdatedDateTime
         }
     } | Where-Object {
         (-not $ExcludeGuests -or $_.UserType -ne 'guest') -and
-        (-not $GapsOnly -or $_.Rating -in 'None', 'Weak' -or ($_.IsAdmin -and $_.Rating -ne 'PhishingResistant'))
+        (-not $GapsOnly -or $_.IsMfaCapable -ne $true -or $_.Rating -in 'None', 'Weak' -or ($_.IsAdmin -and $_.Rating -ne 'PhishingResistant'))
     } | Sort-Object @{ Expression = 'IsAdmin'; Descending = $true }, { $order.IndexOf($_.Rating) }, UserPrincipalName
 }
 finally {

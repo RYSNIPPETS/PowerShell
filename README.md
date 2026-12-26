@@ -57,6 +57,15 @@ Invoke snippets with the call operator and supply required parameters from the c
 
 Scripts execute the selected operation directly. They no longer expose `-WhatIf`. The legacy `-Confirm` switch on previously confirmable operations is accepted and ignored. Action switches such as `-Delete` or `-Install` still select the operation. Errors remain available to the caller.
 
+### Defaults and unattended inputs
+
+- `ActiveDirectory/ADPasswordPolicy.ps1` applies the full policy. The maximum password age is 180 days. It remembers nine passwords and locks accounts for 30 minutes after five failed attempts in 20 minutes. Reversible password storage is disabled unless you pass `-ReversibleEncryptionEnabled $true`.
+- `FileManagement/EditTextFile.ps1` keeps a timestamped backup and asks before converting non-UTF-8 files. For unattended conversion, specify `-ConvertToUtf8` and set `-SourceEncoding` when needed. For unmarked files, automatic detection tries UTF-8 before proposing Windows-1252.
+- `CertManagement/CertDeleteExpired_Linux.ps1 -Delete` follows symlinks to expired certificate files, even outside the search path. It skips bundles and files with additional data.
+- The Graph writers in `M365` check the tenant ID and `-ExpectedAccount` when reusing an existing session. Use the signed-in user name or `app:<client-id>`. Certificate sign-ins derive the account from the application ID. Review the deleted objects in `RecycleBinRemove.ps1` before choosing `-ItemId` or `-All`.
+- `WindowsUpdate/WindowsUpdate.ps1 -MicrosoftUpdate` registers Microsoft Update without prompting. Registration persists after a scan.
+- `RemoteManagement/FileCopy2RemotePC.ps1` requires `-Force` to overwrite an existing file at the exact destination path.
+
 ## Repository validation
 
 Install the current PSScriptAnalyzer release, then run the repository checks from its root:

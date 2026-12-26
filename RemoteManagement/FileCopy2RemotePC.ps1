@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
     Copies a file or directory to the administrative share on remote Windows computers.
+.PARAMETER DestinationPath
+    A folder or an explicit file name on the remote computer. Replacing an existing file at this exact path requires -Force.
 #>
 
 [CmdletBinding()]
@@ -35,5 +37,8 @@ foreach ($computer in $computers) {
     $relativePath = $DestinationPath.Substring(3)
     $remotePath = "\\$computer\$drive`$\$relativePath"
 
+    if (-not $Force -and (Test-Path -LiteralPath $remotePath -PathType Leaf -ErrorAction Stop)) {
+        throw "The destination '$remotePath' is a file. Choose a folder or specify -Force to replace this file."
+    }
     Copy-Item -LiteralPath $SourcePath -Destination $remotePath -Recurse:$Recurse -Force:$Force -ErrorAction Stop
 }

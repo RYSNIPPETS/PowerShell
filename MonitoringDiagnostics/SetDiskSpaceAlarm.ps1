@@ -38,11 +38,17 @@ if (-not $IsWindows) { throw 'This script requires Windows.' }
 
 $computerName = $env:COMPUTERNAME
 $systemDrive = $env:SystemDrive
-$volumes = Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType = 3'
+$volumes = @(Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType = 3' -ErrorAction Stop)
+if (-not $volumes) { throw 'No fixed volumes were found.' }
 
 foreach ($volume in $volumes) {
     $threshold = if ($volume.DeviceID -eq $systemDrive) { $SystemDriveThresholdGB } else { $OtherDriveThresholdGB }
-    $freeGB = [math]::Round($volume.FreeSpace / 1GB, 2)
+    if ($null -eq $volume.FreeSpace) {
+        Write-Error "Free space is unavailable for drive $($volume.DeviceID)."
+        continue
+    }
+    # Round for display only. Just below the threshold still needs an alert.
+    $freeGB = $volume.FreeSpace / 1GB
     if ($freeGB -ge $threshold) {
         continue
     }

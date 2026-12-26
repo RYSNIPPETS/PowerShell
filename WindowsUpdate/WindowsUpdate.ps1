@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
     Scans for or installs Windows updates with PSWindowsUpdate.
+.PARAMETER MicrosoftUpdate
+    Register Microsoft Update for other Microsoft products. This persists after the scan and runs without confirmation.
 .EXAMPLE
     ./WindowsUpdate.ps1
 .EXAMPLE

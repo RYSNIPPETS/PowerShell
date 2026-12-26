@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
     Installs, authorizes, and configures a Windows DHCP Server.
+.PARAMETER Scope
+    For each scope, exclude any router, DHCP server or DNS server address inside the lease range.
 .EXAMPLE
     $scopes = @(
         @{ Name='CorpNet'; StartRange='10.0.0.20'; EndRange='10.0.0.254'; SubnetMask='255.255.255.0'; Router='10.0.0.1'; ExclusionStart='10.0.0.20'; ExclusionEnd='10.0.0.30' }
@@ -41,8 +43,10 @@ if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution
 
 function ConvertTo-IPv4Number {
     param([string]$Value)
-    $address = [ipaddress]::Parse($Value)
-    if ($address.AddressFamily -ne 'InterNetwork') { throw "Expected an IPv4 address, received '$Value'." }
+    $address = $null
+    if (-not [ipaddress]::TryParse($Value, [ref]$address) -or $address.AddressFamily -ne 'InterNetwork' -or $Value -ne $address.IPAddressToString) {
+        throw "Expected a complete IPv4 address, received '$Value'."
+    }
     $bytes = $address.GetAddressBytes()
     if ([BitConverter]::IsLittleEndian) { [Array]::Reverse($bytes) }
     [BitConverter]::ToUInt32($bytes, 0)
@@ -79,6 +83,12 @@ foreach ($definition in $Scope) {
         $first = ConvertTo-IPv4Number $definition.ExclusionStart
         $last = ConvertTo-IPv4Number $definition.ExclusionEnd
         if ($first -lt $start -or $last -gt $end -or $first -gt $last) { throw "Invalid exclusions for scope '$($definition.Name)'." }
+    }
+    foreach ($address in @($definition.Router, $IPAddress) + $DnsServer) {
+        $number = ConvertTo-IPv4Number $address
+        if ($number -ge $start -and $number -le $end -and (-not $definition.ExclusionStart -or $number -lt $first -or $number -gt $last)) {
+            throw "Exclude the static address $address from scope '$($definition.Name)' before activating it."
+        }
     }
 }
 $ErrorActionPreference = 'Stop'
@@ -127,9 +137,10 @@ try {
 
     foreach ($definition in $Scope) {
         $existing = $existingScopes | Where-Object Name -EQ $definition.Name
-        if (-not $existing) {
-            $existing = Add-DhcpServerv4Scope -ComputerName $ComputerName -Name $definition.Name -StartRange $definition.StartRange -EndRange $definition.EndRange -SubnetMask $definition.SubnetMask -State Active -PassThru
-            $completed.Add("Created scope $($definition.Name)")
+        $newScope = -not $existing
+        if ($newScope) {
+            $existing = Add-DhcpServerv4Scope -ComputerName $ComputerName -Name $definition.Name -StartRange $definition.StartRange -EndRange $definition.EndRange -SubnetMask $definition.SubnetMask -State InActive -PassThru
+            $completed.Add("Created inactive scope $($definition.Name)")
         }
         $scopeId = $existing.ScopeId
         if ($definition.ExclusionStart -and $definition.ExclusionEnd) {
@@ -143,6 +154,10 @@ try {
 
         Set-DhcpServerv4OptionValue -ComputerName $ComputerName -ScopeId $scopeId -Router $definition.Router -DnsDomain $DnsDomain -DnsServer $DnsServer
         $completed.Add("Applied options for $scopeId")
+        if ($newScope) {
+            Set-DhcpServerv4Scope -ComputerName $ComputerName -ScopeId $scopeId -State Active
+            $completed.Add("Activated scope $scopeId")
+        }
     }
     Get-DhcpServerv4Scope -ComputerName $ComputerName
 }

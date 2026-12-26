@@ -1,6 +1,11 @@
 <#
 .SYNOPSIS
   Empty a SharePoint or OneDrive recycle bin, or permanently delete Entra ID recycled objects.
+.DESCRIPTION
+    With -PurgeDeletedUsers supply -Tenant and -ExpectedAccount. Review the returned users,
+    then pass -ItemId for a subset or -All for the entire list. Tenant-level site removal also requires -All.
+.PARAMETER ExpectedAccount
+    For an existing Graph connection, supply the signed-in user or app:client-id.
 #>
 [CmdletBinding()]
 param(
@@ -15,6 +20,7 @@ param(
     [guid[]]$ItemId,
     [switch]$InteractiveSelection,
     [string]$PnPClientId,
+    [string]$ExpectedAccount,
 
     [Parameter(DontShow)]
     [switch]$Confirm
@@ -22,6 +28,19 @@ param(
 
 $ConfirmPreference = 'None'
 if ($Confirm) { Write-Verbose 'Confirmation is disabled for unattended execution.' }
+
+function Assert-GraphWriter {
+    param([string]$ExpectedTenant, [string]$ExpectedAccount)
+
+    $context = Get-MgContext -ErrorAction Stop
+    $account = if ($context.AuthType -eq 'AppOnly') {
+        if ($context.ClientId) { "app:$($context.ClientId)" }
+    }
+    else { $context.Account }
+    if (-not $ExpectedTenant -or -not $ExpectedAccount -or $context.TenantId -ne $ExpectedTenant -or $account -ne $ExpectedAccount) {
+        throw 'Supply the current tenant ID and -ExpectedAccount (user sign-in or app:client-id) before changing Microsoft Graph.'
+    }
+}
 
 $ErrorActionPreference = 'Stop'
 
@@ -123,36 +142,28 @@ function Select-RecycleBinItem {
     )
 }
 
+if ($All -and ($ItemId -or $InteractiveSelection)) { throw 'Choose either -All or selected items.' }
 if ($PurgeDeletedUsers) {
+    if ($TenantLevel -or $SharePointSiteUrl -or $TenantAdminUrl -or $InteractiveSelection) { throw 'Choose Entra users or SharePoint items separately.' }
     if (-not (Get-Command Connect-MgGraph -ErrorAction SilentlyContinue)) {
         throw 'Microsoft Graph PowerShell is required. Install it before using -PurgeDeletedUsers.'
     }
 
     if ($ForceDeviceCode) { throw 'Supply a preauthenticated Microsoft Graph context for -PurgeDeletedUsers.' }
-    $context = Get-MgContext -ErrorAction Stop
-    if (-not $context) { throw 'Supply a preauthenticated Microsoft Graph context for -PurgeDeletedUsers.' }
-    if ($Tenant -and $context.TenantId -ne $Tenant) { throw 'The connected Graph tenant differs from -Tenant.' }
-    $deletedItems = @(Get-MgDirectoryDeletedItemAsUser -All -ErrorAction Stop)
-    $deletedUsers = @(
-        $deletedItems | Where-Object {
-            $_.AdditionalProperties.'@odata.type' -eq '#microsoft.graph.user'
-        }
-    )
-
-    if (-not $deletedUsers) {
-        $deletedUsers = $deletedItems
+    Assert-GraphWriter $Tenant $ExpectedAccount
+    $deletedUsers = @(Get-MgDirectoryDeletedItemAsUser -All -ErrorAction Stop)
+    if ($ItemId) {
+        $deletedUsers = @($deletedUsers | Where-Object { [guid]$_.Id -in $ItemId })
+        if ($deletedUsers.Count -ne @($ItemId | Sort-Object -Unique).Count) { throw 'One or more IDs did not match a deleted user. Nothing changed.' }
     }
-
-    if (-not $deletedUsers) {
-        Write-Output 'No deleted users were found.'
-        return
-    }
+    elseif (-not $All) { $deletedUsers; return }
+    if (-not $deletedUsers) { Write-Output 'No deleted users were found.'; return }
 
     foreach ($user in $deletedUsers) {
-        Remove-MgDirectoryDeletedItem -DirectoryObjectId $user.Id -Confirm:$false
+        Assert-GraphWriter $Tenant $ExpectedAccount
+        Remove-MgDirectoryDeletedItem -DirectoryObjectId $user.Id -Confirm:$false -ErrorAction Stop
     }
-
-    Write-Output 'Deleted user recycle bin purged.'
+    Write-Output "Permanently deleted $($deletedUsers.Count) users."
     return
 }
 
@@ -174,6 +185,7 @@ if ($TenantLevel) {
         return
     }
 
+    if (-not $All) { $items; return }
     foreach ($item in $items) {
         Clear-PnPTenantRecycleBinItem -Url $item.Url -Connection $connection -Wait -Force -ErrorAction Stop
     }
