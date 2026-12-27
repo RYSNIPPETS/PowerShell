@@ -3,8 +3,6 @@
     Exports one or all Group Policy Objects to an HTML report.
 #>
 
-#Requires -Modules GroupPolicy
-
 [CmdletBinding(DefaultParameterSetName = 'All')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Name')]
@@ -29,5 +27,5 @@ elseif ($All -or $PSCmdlet.ParameterSetName -eq 'All') {
 }
 if ($Domain) { $parameters.Domain = $Domain }
 if ($Server) { $parameters.Server = $Server }
-Get-GPOReport @parameters
+Get-GPOReport @parameters -ErrorAction Stop
 Get-Item -LiteralPath $Path

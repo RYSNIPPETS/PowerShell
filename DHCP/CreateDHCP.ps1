@@ -11,7 +11,7 @@
 #>
 
 #Requires -RunAsAdministrator
-#Requires -Modules DhcpServer, ServerManager
+#Requires -Modules DhcpServer
 
 [CmdletBinding()]
 param(
