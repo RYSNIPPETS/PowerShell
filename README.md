@@ -2,14 +2,14 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 273 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository currently contains 271 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
 | [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
-| [`CertManagement/`](CertManagement/) | 16 | Certificate discovery, expiration reporting and cleanup, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
+| [`CertManagement/`](CertManagement/) | 13 | Certificate discovery, expiration reporting and cleanup, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |
 | [`DHCP/`](DHCP/) | 3 | DHCP Server installation, configuration, lease reporting, and XML exports. |
@@ -19,7 +19,7 @@ The repository currently contains 273 standalone scripts. It is a script library
 | [`HyperV/`](HyperV/) | 4 | Hyper-V virtual-machine creation, network adapters, snapshots, and Windows Server 2025 VM provisioning. |
 | [`M365/`](M365/) | 18 | Microsoft Graph, Exchange Online, SharePoint Online, Purview, licensing, mailbox auditing and rules, email, recycle-bin cleanup, and Microsoft 365 removal utilities. |
 | [`MonitoringDiagnostics/`](MonitoringDiagnostics/) | 8 | Event logs, reliability data, pending reboots, disk-space alerts, HTTP checks, CHKDSK results, and SMTP notifications. |
-| [`MultiOS/`](MultiOS/) | 19 | Cross-platform inventory, networking, DNS, processes, services, disk information, reboots, cleanup, VPN connectivity, and hardware audits for Windows, Linux, and macOS. |
+| [`MultiOS/`](MultiOS/) | 20 | Cross-platform inventory, expired certificate reports, networking, DNS, processes, services, disk information, reboots, cleanup, VPN connectivity, and hardware audits for Windows, Linux, and macOS. |
 | [`Networking/`](Networking/) | 13 | Address and adapter configuration, ARP, IPv4 and IPv6 lease operations, bandwidth measurement, geolocation, and TCP utilities. |
 | [`PowerShell/`](PowerShell/) | 14 | PowerShell installation, modules, repositories, environment configuration, console customization, and reusable examples. |
 | [`RemoteManagement/`](RemoteManagement/) | 15 | WinRM, PowerShell remoting, SSH, RDP, remote file transfer, remote maintenance, and client/server remoting configuration. |
@@ -50,6 +50,22 @@ Requirements vary by script:
 - Certificate scripts for Linux or macOS may rely on native tools such as `openssl` or `security`.
 
 Review the comment-based help and source of an individual script before running it. Compatibility is documented per script where available.
+
+### List expired certificates
+
+[`MultiOS/CertGetExpired.ps1`](MultiOS/CertGetExpired.ps1) replaces the three OS-specific expiration reports. Update existing jobs to call this path with named parameters. It is read-only. Run it without arguments to use the current operating system’s default search locations.
+
+```powershell
+./MultiOS/CertGetExpired.ps1 | Format-Table Subject, NotAfter, Location
+```
+
+| Platform | Default search | Optional filters |
+| --- | --- | --- |
+| Windows | Current user and local machine certificate stores | `-StoreLocation`, `-StoreName` |
+| macOS | Default keychain search list | `-Keychain` |
+| Linux | Existing system and local certificate folders | `-Path`, `-Extension` |
+
+Use `-AsOf` on any platform to list certificates that expired before a specific time. The report keeps the previous platform-specific fields and includes `Platform` and `Location` on every row. Private key status is available only on Windows. The script uses the Windows Certificate provider, PowerShell 7.1 or later with `security` on macOS, and PowerShell 7.5 or later on Linux.
 
 ## Unattended use
 
