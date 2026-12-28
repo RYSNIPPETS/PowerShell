@@ -2,14 +2,14 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 271 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository currently contains 269 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
 | [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
-| [`CertManagement/`](CertManagement/) | 13 | Certificate discovery, expiration reporting and cleanup, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
+| [`CertManagement/`](CertManagement/) | 10 | Certificate discovery, expiration reporting, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |
 | [`DHCP/`](DHCP/) | 3 | DHCP Server installation, configuration, lease reporting, and XML exports. |
@@ -19,7 +19,7 @@ The repository currently contains 271 standalone scripts. It is a script library
 | [`HyperV/`](HyperV/) | 4 | Hyper-V virtual-machine creation, network adapters, snapshots, and Windows Server 2025 VM provisioning. |
 | [`M365/`](M365/) | 18 | Microsoft Graph, Exchange Online, SharePoint Online, Purview, licensing, mailbox auditing and rules, email, recycle-bin cleanup, and Microsoft 365 removal utilities. |
 | [`MonitoringDiagnostics/`](MonitoringDiagnostics/) | 8 | Event logs, reliability data, pending reboots, disk-space alerts, HTTP checks, CHKDSK results, and SMTP notifications. |
-| [`MultiOS/`](MultiOS/) | 20 | Cross-platform inventory, expired certificate reports, networking, DNS, processes, services, disk information, reboots, cleanup, VPN connectivity, and hardware audits for Windows, Linux, and macOS. |
+| [`MultiOS/`](MultiOS/) | 21 | Cross-platform inventory, expired certificate reports and cleanup, networking, DNS, processes, services, disk information, reboots, cleanup, VPN connectivity, and hardware audits for Windows, Linux, and macOS. |
 | [`Networking/`](Networking/) | 13 | Address and adapter configuration, ARP, IPv4 and IPv6 lease operations, bandwidth measurement, geolocation, and TCP utilities. |
 | [`PowerShell/`](PowerShell/) | 14 | PowerShell installation, modules, repositories, environment configuration, console customization, and reusable examples. |
 | [`RemoteManagement/`](RemoteManagement/) | 15 | WinRM, PowerShell remoting, SSH, RDP, remote file transfer, remote maintenance, and client/server remoting configuration. |
@@ -53,10 +53,10 @@ Review the comment-based help and source of an individual script before running 
 
 ### List expired certificates
 
-[`MultiOS/CertGetExpired.ps1`](MultiOS/CertGetExpired.ps1) replaces the three OS-specific expiration reports. Update existing jobs to call this path with named parameters. It is read-only. Run it without arguments to use the current operating system’s default search locations.
+[`MultiOS/GetCertExpired.ps1`](MultiOS/GetCertExpired.ps1) replaces the three OS-specific expiration reports. Update existing jobs to call this path with named parameters. It is read-only. Run it without arguments to use the current operating system’s default search locations.
 
 ```powershell
-./MultiOS/CertGetExpired.ps1 | Format-Table Subject, NotAfter, Location
+./MultiOS/GetCertExpired.ps1 | Format-Table Subject, NotAfter, Location
 ```
 
 | Platform | Default search | Optional filters |
@@ -66,6 +66,26 @@ Review the comment-based help and source of an individual script before running 
 | Linux | Existing system and local certificate folders | `-Path`, `-Extension` |
 
 Use `-AsOf` on any platform to list certificates that expired before a specific time. The report keeps the previous platform-specific fields and includes `Platform` and `Location` on every row. Private key status is available only on Windows. The script uses the Windows Certificate provider, PowerShell 7.1 or later with `security` on macOS, and PowerShell 7.5 or later on Linux.
+
+### Delete selected expired certificates
+
+[`MultiOS/DeleteCertExpired.ps1`](MultiOS/DeleteCertExpired.ps1) replaces all three OS-specific cleanup scripts. It runs under your current account. Use PowerShell 7.1 or later on Windows and macOS, or 7.5 or later on Linux.
+
+```powershell
+# Review only
+./MultiOS/DeleteCertExpired.ps1 | Format-Table Number, Subject, NotAfter, Location, PrivateKey, Status
+
+# Guided cleanup
+./MultiOS/DeleteCertExpired.ps1 -Delete
+```
+
+Leave the path blank to scan the displayed locations. Windows defaults to `Cert:\CurrentUser\My`, macOS to your login keychain and Linux to existing certificate folders. To choose another location, supply `-Path`. The previous names `-StorePath`, `-Keychain` and `-SearchPath` remain aliases. An explicit path is required for a Windows computer store or the macOS System keychain.
+
+Enter individual numbers separated by commas, review the exact locations and thumbprints, then type `RUN`. Enter at either the selection or confirmation prompt cancels. A future `-AsOf` date cannot make a current certificate eligible for deletion.
+
+**Expiry does not prove a certificate is unused.** The script checks Windows HTTP.sys, Remote Desktop and WinRM bindings, macOS keychain identities, and common Linux nginx and Apache configuration files. It protects known matches, detected private keys, certificate authorities, Windows trust stores and files containing extra data. Linux symbolic links are skipped. Separate keys, other applications and older encrypted data may still depend on a certificate. Automatic recovery is not guaranteed.
+
+Before the first removal, the script verifies a backup of every selection in a new subfolder of `$HOME/PowerShell-Toolbox/CertificateBackups` or `-BackupFolder`. If a later removal fails, earlier changes remain. To recover a certificate, use `restore.json` to identify its original location and compare the SHA-256 with `Get-FileHash`. On Linux, restore the original file after checking for a replacement. On Windows or macOS, rename a copy of the backup to `.cer` and import it into the recorded store or keychain. Backups exclude private keys, permissions, trust settings and application bindings.
 
 ## Unattended use
 
@@ -77,7 +97,7 @@ Scripts execute the selected operation directly. They no longer expose `-WhatIf`
 
 - `ActiveDirectory/ADPasswordPolicy.ps1` applies the full policy. The maximum password age is 180 days. It remembers nine passwords and locks accounts for 30 minutes after five failed attempts in 20 minutes. Reversible password storage is disabled unless you pass `-ReversibleEncryptionEnabled $true`.
 - `FileManagement/EditTextFile.ps1` keeps a timestamped backup and asks before converting non-UTF-8 files. For unattended conversion, specify `-ConvertToUtf8` and set `-SourceEncoding` when needed. For unmarked files, automatic detection tries UTF-8 before proposing Windows-1252.
-- `CertManagement/CertDeleteExpired_Linux.ps1 -Delete` follows symlinks to expired certificate files, even outside the search path. It skips bundles and files with additional data.
+- [Expired certificate cleanup](#delete-selected-expired-certificates) requires an explicit `-Path`, `-Delete`, individually reviewed `-SelectionId` values from a prior `MultiOS/DeleteCertExpired.ps1` report, and `-Approval RUN` for unattended removal. Each ID identifies the exact location and contents. A changed, missing or protected selection stops cleanup. The legacy `-Confirm` switch cannot approve a deletion.
 - The Graph writers in `M365` check the tenant ID and `-ExpectedAccount` when reusing an existing session. Use the signed-in user name or `app:<client-id>`. Certificate sign-ins derive the account from the application ID. Review the deleted objects in `RecycleBinRemove.ps1` before choosing `-ItemId` or `-All`.
 - `WindowsUpdate/WindowsUpdate.ps1 -MicrosoftUpdate` registers Microsoft Update without prompting. Registration persists after a scan.
 - `RemoteManagement/FileCopy2RemotePC.ps1` requires `-Force` to overwrite an existing file at the exact destination path.
