@@ -83,7 +83,7 @@ Use `-AsOf` on any platform to list certificates that expired before a specific 
 
 Leave the path blank to scan the displayed locations. Windows defaults to `Cert:\CurrentUser\My`, macOS to your login keychain and Linux to existing certificate folders. To choose another location, supply `-Path`. The previous names `-StorePath`, `-Keychain` and `-SearchPath` remain aliases. An explicit path is required for a Windows computer store or the macOS System keychain.
 
-Enter individual numbers separated by commas, review the exact locations and thumbprints, then type `RUN`. Enter at either the selection or confirmation prompt cancels. A future `-AsOf` date cannot make a current certificate eligible for deletion.
+Enter numbers separated by commas or type `All` to select every eligible certificate from this scan. Protected certificates are skipped. Review the selected locations and thumbprints, then type `RUN` to proceed. Press Enter at either prompt to cancel. A future `-AsOf` date cannot make a current certificate eligible for deletion.
 
 **Expiry does not prove a certificate is unused.** The script checks Windows HTTP.sys, Remote Desktop and WinRM bindings, macOS keychain identities, and common Linux nginx and Apache configuration files. It protects known matches, detected private keys, certificate authorities, Windows trust stores and files containing extra data. Linux symbolic links are skipped. Separate keys, other applications and older encrypted data may still depend on a certificate. Automatic recovery is not guaranteed.
 

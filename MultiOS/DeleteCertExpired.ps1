@@ -2,9 +2,11 @@
 .SYNOPSIS
     Reviews, backs up and deletes selected expired certificates on Windows, macOS and Linux.
 .DESCRIPTION
-    Reports only unless you specify -Delete. With -Delete, select certificates by
-    number and type RUN to approve the exact selection. Press Enter to cancel at
-    either step. Every selection is checked again and backed up before removal.
+    Reports only unless you specify -Delete. In guided cleanup, enter numbers
+    separated by commas or type All to select every eligible certificate from
+    this scan. Protected certificates are skipped. Review the selection and
+    type RUN to approve it. Press Enter at either prompt to cancel. Every
+    selection is checked again and backed up before removal.
 
     Expired certificates may still be needed by software or encrypted data.
     Dependency checks are limited. A certificate backup cannot restore private
@@ -25,7 +27,7 @@
     PowerShell-Toolbox/CertificateBackups under the current user's home folder.
 .PARAMETER SelectionId
     For unattended cleanup, supply only specific IDs from a previous report for
-    the same explicit paths. Numbers are only valid in the interactive review.
+    the same explicit paths. Numbers and All are only valid in the interactive review.
 .PARAMETER Approval
     For unattended cleanup, the exact word RUN. Requires -Delete, -Path and -SelectionId.
 .NOTES
@@ -492,17 +494,20 @@ function Read-CertificateSelection {
 
     Write-Host $Plan.Summary -ForegroundColor Yellow
     foreach ($row in $Plan.Candidates) { Write-Host "`n$($row.Display)" }
-    if ($true -notin $Plan.Candidates.CanDelete) {
+    $eligible = @($Plan.Candidates | Where-Object CanDelete)
+    if (-not $eligible.Count) {
         if ($Plan.Candidates) { Write-Host 'All listed certificates are protected.' }
         else { Write-Host 'No expired certificates found.' }
         return
     }
     while ($true) {
-        $answer = (Read-Host 'Numbers to delete (for example 1,3), or press Enter to cancel')
-        if ([string]::IsNullOrWhiteSpace($answer) -or $answer.Trim() -eq 'cancel') { return }
+        $answer = Read-Host "Numbers to delete (e.g. 1,3), All ($($eligible.Count) eligible), or Enter to cancel"
+        $answer = ([string]$answer).Trim()
+        if (-not $answer -or $answer -eq 'cancel') { return }
         try {
-            if ($answer.Trim() -notmatch '^[0-9]+(\s*,\s*[0-9]+)*$') { throw 'Enter certificate numbers separated by commas.' }
-            $indices = [int[]]($answer.Trim() -split '\s*,\s*')
+            if ($answer -eq 'All') { $indices = [int[]]$eligible.Number }
+            elseif ($answer -match '^[0-9]+(\s*,\s*[0-9]+)*$') { $indices = [int[]]($answer -split '\s*,\s*') }
+            else { throw 'Enter All or certificate numbers separated by commas.' }
             $chosen = @(foreach ($index in $indices) {
                     if ($index -lt 1 -or $index -gt $Plan.Candidates.Count) { throw "There is no certificate numbered $index." }
                     $row = $Plan.Candidates[$index - 1]
