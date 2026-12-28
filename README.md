@@ -35,7 +35,9 @@ The repository currently contains 269 standalone scripts. It is a script library
 
 ### Repository organization
 
-Scripts are grouped by administrative purpose rather than only by operating system or execution method. The repository root is reserved for documentation, repository configuration, and the repository-wide `PSScriptAnalyzer.ps1` entry point. Companion data files, such as `Networking/GeoLocate.json`, are stored beside the scripts that consume them.
+Scripts are grouped by administrative purpose rather than only by operating system or execution method. The repository root is reserved for documentation, repository configuration, and the repository-wide `RunPSScriptAnalyzer.ps1` entry point. Companion data files, such as `Networking/GeoLocate.json`, are stored beside the scripts that consume them.
+
+Script filenames put the action first, the subject second, and any qualifier last. For example, `GetCertExpired.ps1` lists expired certificates. Update scheduled jobs and other callers to use the current filenames.
 
 ## Requirements and compatibility
 
@@ -43,8 +45,8 @@ Requirements vary by script:
 
 - The scripts were checked with the PowerShell 7.7.0 parser and PSScriptAnalyzer 1.25.0. Runtime requirements depend on the script and target.
 - Windows administration scripts may require an elevated session and Windows-only modules, roles, or compatibility components.
-- The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. RebootFromTextFile requires a Windows controller with WSMan remoting.
-- Add2Domain, Add2Workgroup, Move2NewDomain, and ComputerTrustRelationship use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.
+- The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. `RestartWindowsComputersFromFile.ps1` requires a Windows controller with WSMan remoting.
+- `JoinComputerToDomain.ps1`, `JoinComputerToWorkgroup.ps1`, `MoveComputerToDomain.ps1`, and `TestComputerSecureChannel.ps1` use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.
 - Some scripts require Windows roles or tools such as Active Directory Domain Services, DNS Server, Hyper-V, RSAT, or SQL Server tooling.
 - Microsoft 365 scripts may require modules such as Microsoft Graph, ExchangeOnlineManagement, PnP.PowerShell, or PartnerCenter, along with the appropriate tenant permissions.
 - Certificate scripts for Linux or macOS may rely on native tools such as `openssl` or `security`.
@@ -95,12 +97,12 @@ Scripts execute the selected operation directly. They no longer expose `-WhatIf`
 
 ### Defaults and unattended inputs
 
-- `ActiveDirectory/ADPasswordPolicy.ps1` applies the full policy. The maximum password age is 180 days. It remembers nine passwords and locks accounts for 30 minutes after five failed attempts in 20 minutes. Reversible password storage is disabled unless you pass `-ReversibleEncryptionEnabled $true`.
+- `ActiveDirectory/SetADDomainPasswordPolicy.ps1` applies the full policy. The maximum password age is 180 days. It remembers nine passwords and locks accounts for 30 minutes after five failed attempts in 20 minutes. Reversible password storage is disabled unless you pass `-ReversibleEncryptionEnabled $true`.
 - `FileManagement/EditTextFile.ps1` keeps a timestamped backup and asks before converting non-UTF-8 files. For unattended conversion, specify `-ConvertToUtf8` and set `-SourceEncoding` when needed. For unmarked files, automatic detection tries UTF-8 before proposing Windows-1252.
 - [Expired certificate cleanup](#delete-selected-expired-certificates) requires an explicit `-Path`, `-Delete`, individually reviewed `-SelectionId` values from a prior `MultiOS/DeleteCertExpired.ps1` report, and `-Approval RUN` for unattended removal. Each ID identifies the exact location and contents. A changed, missing or protected selection stops cleanup. The legacy `-Confirm` switch cannot approve a deletion.
-- The Graph writers in `M365` check the tenant ID and `-ExpectedAccount` when reusing an existing session. Use the signed-in user name or `app:<client-id>`. Certificate sign-ins derive the account from the application ID. Review the deleted objects in `RecycleBinRemove.ps1` before choosing `-ItemId` or `-All`.
-- `WindowsUpdate/WindowsUpdate.ps1 -MicrosoftUpdate` registers Microsoft Update without prompting. Registration persists after a scan.
-- `RemoteManagement/FileCopy2RemotePC.ps1` requires `-Force` to overwrite an existing file at the exact destination path.
+- The Graph writers in `M365` check the tenant ID and `-ExpectedAccount` when reusing an existing session. Use the signed-in user name or `app:<client-id>`. Certificate sign-ins derive the account from the application ID. Review the deleted objects in `ClearM365RecycleBin.ps1` before choosing `-ItemId` or `-All`.
+- `WindowsUpdate/ManageWindowsUpdates.ps1 -MicrosoftUpdate` registers Microsoft Update without prompting. Registration persists after a scan.
+- `RemoteManagement/CopyFileToRemotePC.ps1` requires `-Force` to overwrite an existing file at the exact destination path.
 
 ## Repository validation
 
@@ -156,7 +158,7 @@ Run a script from the repository directory:
 On Linux or macOS, invoke cross-platform scripts with `pwsh` when necessary:
 
 ```powershell
-pwsh ./MultiOS/GetSysInfo.ps1
+pwsh ./MultiOS/ExportHardwareReportText.ps1
 ```
 
 ## Important safety notice

@@ -3,7 +3,7 @@
   Retrieve Microsoft 365 service endpoints (URLs/IPs/ports) from endpoints.office.com (JSON).
 
 .EXAMPLE
-  .\O365GetUrlIpPortInfo.ps1 -Category Optimize -OutCsv .\o365_endpoints_optimize.csv
+  .\GetUrlIpPortInfo.ps1 -Category Optimize -OutCsv .\o365_endpoints_optimize.csv
 #>
 [CmdletBinding()]
 param(

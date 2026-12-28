@@ -25,13 +25,13 @@
     Requires the Certificate provider on Windows, PowerShell 7.1 and security on macOS,
     or PowerShell 7.5 on Linux.
 .EXAMPLE
-    ./CertGetExpired.ps1
+    ./GetCertExpired.ps1
 .EXAMPLE
-    ./CertGetExpired.ps1 -StoreLocation CurrentUser -StoreName My
+    ./GetCertExpired.ps1 -StoreLocation CurrentUser -StoreName My
 .EXAMPLE
-    ./CertGetExpired.ps1 -Keychain "$HOME/Library/Keychains/login.keychain-db"
+    ./GetCertExpired.ps1 -Keychain "$HOME/Library/Keychains/login.keychain-db"
 .EXAMPLE
-    ./CertGetExpired.ps1 -Path /etc/ssl/certs -Extension .pem,.crt
+    ./GetCertExpired.ps1 -Path /etc/ssl/certs -Extension .pem,.crt
 #>
 
 [CmdletBinding(DefaultParameterSetName = 'Auto', PositionalBinding = $false)]
