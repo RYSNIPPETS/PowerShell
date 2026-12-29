@@ -2,13 +2,14 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 269 standalone scripts. It is a script library rather than a single PowerShell module, so each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository currently contains 295 PowerShell files, including the Azure shared helper and offline check. Each script has its own purpose, parameters, prerequisites, and platform requirements.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
 | [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
+| [`Azure/`](Azure/) | 26 | Azure inventory, cost reports, Functions, identity and access reviews, monitoring, networking, SQL, storage, VM operations, the Ubuntu lab, shared helper and offline check. |
 | [`CertManagement/`](CertManagement/) | 10 | Certificate discovery, expiration reporting, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |
@@ -44,6 +45,7 @@ Script filenames put the action first, the subject second, and any qualifier las
 Requirements vary by script:
 
 - The scripts were checked with the PowerShell 7.7.0 parser and PSScriptAnalyzer 1.25.0. Runtime requirements depend on the script and target.
+- The [Azure scripts](Azure/README.md) require PowerShell 7.4 or later and use the active Az PowerShell context. Keep the Azure service folders and `Shared/` together. The conversion map lists the modules needed by each script. Directory sync also uses AzCopy.
 - Windows administration scripts may require an elevated session and Windows-only modules, roles, or compatibility components.
 - The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. `RestartWindowsComputersFromFile.ps1` requires a Windows controller with WSMan remoting.
 - `JoinComputerToDomain.ps1`, `JoinComputerToWorkgroup.ps1`, `MoveComputerToDomain.ps1`, and `TestComputerSecureChannel.ps1` use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.
@@ -93,7 +95,9 @@ Before the first removal, the script verifies a backup of every selection in a n
 
 Invoke snippets with the call operator and supply required parameters from the calling script. Start scheduled PowerShell jobs with `pwsh -NoProfile -NonInteractive` so a missing mandatory argument causes a binding error. Run under an identity with the required permissions. Cloud scripts accept an authorized session or application credentials as documented in each script. Use `-Interactive` only when deliberately opening a supported selection interface.
 
-Scripts execute the selected operation directly. They no longer expose `-WhatIf`. The legacy `-Confirm` switch on previously confirmable operations is accepted and ignored. Action switches such as `-Delete` or `-Install` still select the operation. Errors remain available to the caller.
+Outside `Azure/`, scripts execute the selected operation directly. They no longer expose `-WhatIf`. The legacy `-Confirm` switch on previously confirmable operations is accepted and ignored. Action switches such as `-Delete` or `-Install` still select the operation. Errors remain available to the caller.
+
+The [Azure operations that change resources](Azure/README.md#operations-that-change-resources) preview by default, require `-Execute` and support `-WhatIf` and `-Confirm`. Use `-Yes` only after reviewing the preview for unattended execution.
 
 ### Defaults and unattended inputs
 
