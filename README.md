@@ -45,7 +45,7 @@ Script filenames put the action first, the subject second, and any qualifier las
 Requirements vary by script:
 
 - The scripts were checked with the PowerShell 7.7.0 parser and PSScriptAnalyzer 1.25.0. Runtime requirements depend on the script and target.
-- The [Azure scripts](Azure/README.md) require PowerShell 7.4 or later and use the active Az PowerShell context. Keep the Azure service folders and `Shared/` together. The conversion map lists the modules needed by each script. Directory sync also uses AzCopy.
+- The [Azure scripts](Azure/README.md) require PowerShell 7.4 or later and use the active Az PowerShell context. Keep the Azure service folders and `Shared/` together. Directory sync also uses AzCopy.
 - Windows administration scripts may require an elevated session and Windows-only modules, roles, or compatibility components.
 - The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. `RestartWindowsComputersFromFile.ps1` requires a Windows controller with WSMan remoting.
 - `JoinComputerToDomain.ps1`, `JoinComputerToWorkgroup.ps1`, `MoveComputerToDomain.ps1`, and `TestComputerSecureChannel.ps1` use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.
