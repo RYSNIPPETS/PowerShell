@@ -2,14 +2,14 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 295 PowerShell files, including the Azure shared helper and offline check. Each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository currently contains 294 PowerShell files, including the Azure shared helper and offline check. Each script has its own purpose, parameters, prerequisites, and platform requirements.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
 | [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
-| [`Azure/`](Azure/) | 26 | Azure inventory, cost reports, Functions, identity and access reviews, monitoring, networking, SQL, storage, VM operations, the Ubuntu lab, shared helper and offline check. |
+| [`Azure/`](Azure/) | 25 | Azure inventory, cost reports, Functions, identity and access reviews, monitoring, networking, SQL, storage, VM operations, shared helper and offline check. |
 | [`CertManagement/`](CertManagement/) | 10 | Certificate discovery, expiration reporting, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |

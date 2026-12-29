@@ -40,7 +40,6 @@ Reports return PowerShell objects by default. Use `-OutputFormat Table`, `Json` 
 | Functions | [WatchFunctionAppLogs.ps1](Functions/WatchFunctionAppLogs.ps1) | Streams live logs for `-App` and `-ResourceGroup`. Optionally filter by `-Provider`. Requires enabled logging and access to the [Kudu log stream](https://github.com/projectkudu/kudu/wiki/Diagnostic-Log-Stream). |
 | IdentitySecurity | [AuditAppCredentials.ps1](IdentitySecurity/AuditAppCredentials.ps1) | Flags expired application passwords and certificates across the tenant and those expiring within 30 days by default. Requires Az.Resources and Microsoft Graph application read access. |
 | IdentitySecurity | [GetOwnerAssignments.ps1](IdentitySecurity/GetOwnerAssignments.ps1) | Lists Azure RBAC Owner assignments, including inherited assignments and child scopes. Uses Az.Resources. |
-| Legacy | [CreateUbuntuVM.ps1](Legacy/CreateUbuntuVM.ps1) | Previews or creates an Ubuntu lab VM with SSH keys and Nginx. Uses Az.Compute, Az.Network and Az.Resources. |
 | Monitoring | [GetActivityLog.ps1](Monitoring/GetActivityLog.ps1) | Lists up to 100 events from the past six hours by default. Supports status and resource group filters. Uses Az.Monitor. |
 | Monitoring | [GetLogAnalyticsWorkspaces.ps1](Monitoring/GetLogAnalyticsWorkspaces.ps1) | Lists Log Analytics workspaces, retention periods, daily quotas and public access settings. Uses Az.OperationalInsights. |
 | Monitoring | [GetMetricAlerts.ps1](Monitoring/GetMetricAlerts.ps1) | Reports metric alert rules, severity, evaluation frequency and target scopes. Uses Az.Monitor. |
@@ -61,10 +60,9 @@ Reports return PowerShell objects by default. Use `-OutputFormat Table`, `Json` 
 
 ## Operations that change resources
 
-These three scripts preview by default. Previews still read Azure data. Review the targets before adding `-Execute`. Use `-Execute -WhatIf` to see the action without applying it. For reviewed automation, `-Yes` skips the confirmation prompt only. It never enables execution by itself.
+VM deallocation and blob sync preview changes by default. Previews still read Azure data. Review the targets before adding `-Execute`. Use `-Execute -WhatIf` to see the action without applying it. For reviewed automation, `-Yes` skips the confirmation prompt only. It never enables execution by itself.
 
 - **VM deallocation** rechecks the VM identity, running state and exact tag before stopping each matching VM. This interrupts workloads. Storage and networking may still incur charges.
 - **Blob sync** calls [AzCopy sync](https://github.com/Azure/azure-storage-azcopy/wiki/azcopy_sync) directly and requires a successful dry run first. Install AzCopy on PATH and use a [PowerShell sign-in available to AzCopy](https://learn.microsoft.com/azure/storage/common/storage-use-azcopy-authorize-azure-active-directory) with blob data permissions. The destination uses the current cloud's standard Blob endpoint. The optional `-Delete` removes destination-only blobs under the selected prefix during execution. Omitting `-Destination` targets the container root.
-- **Ubuntu lab** requires an existing lab resource group. It uses Ubuntu 22.04, generates an SSH key pair, creates a public IP with port 22 open and installs Nginx through the [Linux Custom Script extension](https://learn.microsoft.com/azure/virtual-machines/extensions/custom-script-linux). Execution creates billable resources and leaves cleanup to the operator.
 
 The offline check does not validate live Azure permissions, service responses, log streaming or changes to resources. Those checks belong in a sandbox.
