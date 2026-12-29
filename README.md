@@ -53,10 +53,28 @@ Requirements vary by script:
 - The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. `RestartWindowsComputersFromFile.ps1` requires a Windows controller with WSMan remoting.
 - `JoinComputerToDomain.ps1`, `JoinComputerToWorkgroup.ps1`, `MoveComputerToDomain.ps1`, and `TestComputerSecureChannel.ps1` use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.
 - Some scripts require Windows roles or tools such as Active Directory Domain Services, DNS Server, Hyper-V, RSAT, or SQL Server tooling.
-- Microsoft 365 scripts may require modules such as Microsoft Graph, ExchangeOnlineManagement, PnP.PowerShell, or PartnerCenter, along with the appropriate tenant permissions.
+- Microsoft 365 scripts may require modules such as Microsoft Graph, ExchangeOnlineManagement, or PartnerCenter, along with the appropriate tenant permissions.
 - Certificate scripts for Linux or macOS may rely on native tools such as `openssl` or `security`.
 
 Review the comment-based help and source of an individual script before running it. Compatibility is documented per script where available.
+
+### SharePoint Online
+
+The site, user and group reports and the SharePoint operations in [ClearM365RecycleBin.ps1](M365/ClearM365RecycleBin.ps1) support commercial SharePoint Online URLs under `sharepoint.com`. They use Microsoft's [SharePoint Client Object Model for .NET Standard](https://www.nuget.org/packages/Microsoft.SharePointOnline.CSOM/16.1.27911.12000) and [Microsoft Authentication Library for .NET](https://www.nuget.org/packages/Microsoft.Identity.Client/4.94.0). Each script runs independently once the libraries are available.
+
+To prepare the libraries, review [SharePointSdk.csproj](Sharepoint/SharePointSdk.csproj) and run this command from the repository root. Only this setup step needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later.
+
+```powershell
+dotnet publish ./Sharepoint/SharePointSdk.csproj --configuration Release --source https://api.nuget.org/v3/index.json --output (Join-Path $HOME '.sharepoint-sdk')
+```
+
+To use another folder, set `$env:SHAREPOINT_SDK_PATH` to the absolute path of the folder containing the published DLLs. The scripts do not download these libraries.
+
+Supply `-Tenant`, `-ClientId` and `-CertificateThumbprint` for [certificate authentication](https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread). Use `-ClientId` for the SharePoint operations in `ClearM365RecycleBin.ps1` as well. Limit app permissions to the intended operation. [Tenant admin calls](https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/sharepoint-admin-apis-authentication-and-authorization), including site inventory, require admin consent for SharePoint application permission `Sites.FullControl.All`.
+
+For site recycle bin operations, use the site collection root URL. Review the list before choosing items. The -All switch permanently deletes both stages across that collection.
+
+[ConnectSPO.ps1](M365/ConnectSPO.ps1) and [ManageSPOSiteLock.ps1](M365/ManageSPOSiteLock.ps1) use the [Microsoft SharePoint Online Management Shell](https://learn.microsoft.com/en-us/powershell/sharepoint/sharepoint-online/connect-sharepoint-online?view=sharepoint-ps) on Windows.
 
 ### List expired certificates
 

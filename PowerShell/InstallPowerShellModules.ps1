@@ -16,7 +16,6 @@ param(
         'ExchangeOnlineManagement',
         'Microsoft.Graph',
         'NetworkingDsc',
-        'PnP.PowerShell',
         'PSScriptAnalyzer',
         'PSWindowsUpdate',
         'SqlServer',

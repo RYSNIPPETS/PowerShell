@@ -2,6 +2,8 @@
 .SYNOPSIS
   Empty a SharePoint or OneDrive recycle bin, or permanently delete Entra ID recycled objects.
 .DESCRIPTION
+    For SharePoint, use PowerShell 7.4 or later and supply -ClientId, -Tenant and -CertificateThumbprint.
+    Use the site collection root URL. Review both stages before using -ItemId or -All.
     With -PurgeDeletedUsers supply -Tenant and -ExpectedAccount. Review the returned users,
     then pass -ItemId for a subset or -All for the entire list. Tenant-level site removal also requires -All.
 .PARAMETER ExpectedAccount
@@ -19,7 +21,7 @@ param(
     [string]$CertificateThumbprint,
     [guid[]]$ItemId,
     [switch]$InteractiveSelection,
-    [string]$PnPClientId,
+    [string]$ClientId,
     [string]$ExpectedAccount,
 
     [Parameter(DontShow)]
@@ -44,54 +46,157 @@ function Assert-GraphWriter {
 
 $ErrorActionPreference = 'Stop'
 
-function Get-PnPClientId {
-    param(
-        [string]$ExplicitClientId
-    )
-
-    foreach ($candidate in @(
-            $ExplicitClientId,
-            $env:ENTRAID_APP_ID,
-            $env:ENTRAID_CLIENT_ID,
-            $env:AZURE_CLIENT_ID
-        )) {
-        if (-not [string]::IsNullOrWhiteSpace($candidate)) {
-            return $candidate
-        }
+function Get-SharePointSdkFile {
+    # Never search the working directory or download libraries when a tool runs.
+    $folder = $env:SHAREPOINT_SDK_PATH
+    if (-not $folder) { $folder = Join-Path $HOME '.sharepoint-sdk' }
+    if (-not [IO.Path]::IsPathFullyQualified($folder)) { throw 'SHAREPOINT_SDK_PATH must be an absolute directory.' }
+    foreach ($name in 'Microsoft.IdentityModel.Abstractions', 'Microsoft.Bcl.Cryptography', 'Microsoft.Identity.Client',
+        'Microsoft.SharePoint.Client.Runtime', 'Microsoft.SharePoint.Client', 'Microsoft.Online.SharePoint.Client.Tenant') {
+        [IO.Path]::Combine($folder, "$name.dll")
     }
-
-    throw 'PnP.PowerShell requires a ClientId. Pass -PnPClientId or set ENTRAID_APP_ID/ENTRAID_CLIENT_ID.'
 }
 
-function Connect-PnPSite {
-    param(
-        [Parameter(Mandatory)]
-        [string]$Url,
-
-        [Parameter(Mandatory)]
-        [string]$ClientId,
-
-        [string]$Tenant,
-        [string]$Thumbprint,
-        [switch]$DeviceLogin
-    )
-
-    $connectParams = @{
-        Url              = $Url
-        ClientId         = $ClientId
-        ReturnConnection = $true
+function Import-SharePointSdk {
+    $files = Get-SharePointSdkFile
+    foreach ($file in $files) {
+        if (-not [IO.File]::Exists($file)) {
+            throw "Missing $file. Follow the SharePoint Online setup in the README to publish the Microsoft SDK libraries."
+        }
     }
-
-    if ($DeviceLogin) { throw 'Use application certificate authentication for unattended operation.' }
-    if (-not $Tenant -or -not $Thumbprint) { throw 'Supply -Tenant and -CertificateThumbprint.' }
-    $connectParams.Tenant = $Tenant
-    $connectParams.Thumbprint = $Thumbprint
-    $connection = Connect-PnPOnline @connectParams -ErrorAction Stop
-    $web = Get-PnPWeb -Connection $connection -Includes Url -ErrorAction Stop
-    if (-not $web.Url -or ([uri]$web.Url).AbsoluteUri.TrimEnd('/') -ne ([uri]$Url).AbsoluteUri.TrimEnd('/')) {
-        throw "The connection resolved to '$($web.Url)' instead of '$Url'."
+    foreach ($file in $files) {
+        $null = [Reflection.Assembly]::LoadFrom($file)
     }
-    $connection
+}
+
+function Assert-SharePointAddress {
+    param([uri]$Url, [switch]$Admin)
+
+    if (-not $Url.IsAbsoluteUri -or $Url.Scheme -ne 'https' -or -not $Url.IsDefaultPort -or
+        $Url.UserInfo -or $Url.Query -or $Url.Fragment -or $Url.Host -notmatch '^[a-z0-9][a-z0-9-]*\.sharepoint\.com$') {
+        throw 'Enter an HTTPS SharePoint Online site URL under sharepoint.com without credentials, query or fragment.'
+    }
+    if ($Admin -and ($Url.Host -notlike '*-admin.sharepoint.com' -or $Url.AbsolutePath -ne '/')) {
+        throw 'Enter the tenant administration URL, such as https://contoso-admin.sharepoint.com.'
+    }
+}
+
+function New-SharePointApplication {
+    param([string]$ClientId, [string]$Tenant, [string]$CertificateThumbprint)
+
+    if (-not $ClientId -or -not $Tenant -or -not $CertificateThumbprint) {
+        throw 'Supply -ClientId, -Tenant and -CertificateThumbprint for certificate authentication.'
+    }
+    if ($Tenant -notmatch '^[a-z0-9][a-z0-9.-]*$' -or $Tenant -in 'common', 'organizations', 'consumers') {
+        throw 'Use a specific tenant ID or domain.'
+    }
+    $appId = ([guid]$ClientId).ToString()
+    Import-SharePointSdk
+    $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+    try {
+        $store.Open('ReadOnly, OpenExistingOnly')
+        $certs = @($store.Certificates.Find('FindByThumbprint', $CertificateThumbprint, $false) |
+            Where-Object { $_.HasPrivateKey -and $_.NotBefore -le (Get-Date) -and $_.NotAfter -gt (Get-Date) })
+        if ($certs.Count -ne 1) { throw 'Expected one current certificate with a private key in CurrentUser\My.' }
+        [Microsoft.Identity.Client.ConfidentialClientApplicationBuilder]::Create($appId).
+            WithAuthority("https://login.microsoftonline.com/$Tenant").WithCertificate($certs[0]).Build()
+    }
+    finally { $store.Dispose() }
+}
+
+function New-SharePointContext {
+    param($Application, [uri]$Url, [switch]$Admin)
+
+    Assert-SharePointAddress -Url $Url -Admin:$Admin
+    $scopes = [string[]]@("https://$($Url.Host)/.default")
+    $context = [Microsoft.SharePoint.Client.ClientContext]::new($Url.AbsoluteUri.TrimEnd('/'))
+    $client = $Application
+    $context.add_ExecutingWebRequest({
+        $ErrorActionPreference = 'Stop'
+        $request = $args[1].WebRequestExecutor
+        if ($request.WebRequest.RequestUri.GetLeftPart('Authority') -ne $Url.GetLeftPart('Authority')) {
+            throw 'The SharePoint request destination changed.'
+        }
+        $token = $client.AcquireTokenForClient($scopes).ExecuteAsync().GetAwaiter().GetResult()
+        if (-not $token.AccessToken) { throw 'Microsoft sign-in did not return a SharePoint access token.' }
+        $request.WebRequest.AllowAutoRedirect = $false
+        $request.RequestHeaders['Authorization'] = 'Bearer ' + $token.AccessToken
+    }.GetNewClosure())
+    $context
+}
+
+function New-SharePointTenant {
+    param($Context)
+
+    [Microsoft.Online.SharePoint.TenantAdministration.Tenant]::new($Context)
+}
+
+function Confirm-SharePointWeb {
+    param($Context, [uri]$Url)
+
+    $Context.Web.Retrieve([string[]]@('Url'))
+    $Context.Site.Retrieve([string[]]@('Url'))
+    $Context.ExecuteQuery()
+    if (-not $Context.Web.Url -or ([uri]$Context.Web.Url).AbsoluteUri.TrimEnd('/') -ne $Url.AbsoluteUri.TrimEnd('/')) {
+        throw "The connection resolved to '$($Context.Web.Url)' instead of '$Url'."
+    }
+    # The recycle bin belongs to the whole site collection, even for a subsite context.
+    if (-not $Context.Site.Url -or ([uri]$Context.Site.Url).AbsoluteUri.TrimEnd('/') -ne $Url.AbsoluteUri.TrimEnd('/')) {
+        throw 'Use the site collection root URL for recycle bin operations.'
+    }
+}
+
+function Get-SharePointDeletedSiteRecord {
+    param($Context, $Admin)
+
+    $cursor = $null
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    do {
+        $page = $Admin.GetDeletedSitePropertiesFromSharePoint($cursor)
+        $Context.Load($page)
+        $Context.ExecuteQuery()
+        $cursor = $page.NextStartIndexFromSharePoint
+        if ($cursor -and -not $seen.Add($cursor)) { throw 'SharePoint repeated a deleted site page.' }
+        foreach ($site in $page) { $site }
+    } while ($cursor)
+}
+
+function Wait-SharePointOperation {
+    param($Context, $Operation)
+
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $Context.Load($Operation)
+    $Context.ExecuteQuery()
+    while (-not $Operation.IsComplete) {
+        if ($Operation.HasTimedout -or $timer.Elapsed.TotalMinutes -ge 5) {
+            throw 'SharePoint did not confirm completion. Check the site state before retrying.'
+        }
+        Start-Sleep -Milliseconds ([math]::Clamp([int]$Operation.PollingInterval, 500, 10000))
+        $Operation.RefreshLoad()
+        $Context.ExecuteQuery()
+    }
+    if ($Operation.HasTimedout) { throw 'The SharePoint operation timed out. Check the site state before retrying.' }
+}
+
+function Get-SharePointRecycleItem {
+    param($Context)
+
+    $ids = [Collections.Generic.HashSet[guid]]::new()
+    foreach ($stage in 'FirstStageRecycleBin', 'SecondStageRecycleBin') {
+        $cursor = $null
+        $seen = [Collections.Generic.HashSet[string]]::new()
+        do {
+            $page = $Context.Site.GetRecycleBinItems($cursor, 200, $false, 'DeletedDate', $stage)
+            $Context.Load($page)
+            $Context.ExecuteQuery()
+            $cursor = $page.PagingInfo
+            if ($cursor -and -not $seen.Add($cursor)) { throw 'SharePoint repeated a recycle bin page.' }
+            foreach ($item in $page) {
+                if (-not $item.Id -or $item.Id -eq [guid]::Empty) { throw 'A recycle bin item is missing its ID.' }
+                if ($ids.Add($item.Id)) { $item }
+            }
+        } while ($cursor)
+    }
 }
 
 function Select-RecycleBinItem {
@@ -127,22 +232,17 @@ function Select-RecycleBinItem {
         return @()
     }
 
-    $indexes = $selection -split ',' |
-        ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -match '^\d+$' } |
-        ForEach-Object { [int]$_ } |
-        Sort-Object -Unique
-
-    return @(
-        foreach ($index in $indexes) {
-            if ($index -lt $Items.Count) {
-                $Items[$index]
-            }
+    $indexes = foreach ($part in $selection -split ',') {
+        $index = 0
+        if (-not [int]::TryParse($part.Trim(), [ref]$index) -or $index -lt 0 -or $index -ge [math]::Min(25, $Items.Count)) {
+            throw 'Choose only displayed indexes. Use -ItemId for other entries. Nothing was deleted.'
         }
-    )
+        $index
+    }
+    foreach ($index in $indexes | Sort-Object -Unique) { $Items[$index] }
 }
 
-if ($All -and ($ItemId -or $InteractiveSelection)) { throw 'Choose either -All or selected items.' }
+if ($All -and ($PSBoundParameters.ContainsKey('ItemId') -or $InteractiveSelection)) { throw 'Choose either -All or selected items.' }
 if ($PurgeDeletedUsers) {
     if ($TenantLevel -or $SharePointSiteUrl -or $TenantAdminUrl -or $InteractiveSelection) { throw 'Choose Entra users or SharePoint items separately.' }
     if (-not (Get-Command Connect-MgGraph -ErrorAction SilentlyContinue)) {
@@ -167,68 +267,73 @@ if ($PurgeDeletedUsers) {
     return
 }
 
-if (-not (Get-Command Connect-PnPOnline -ErrorAction SilentlyContinue)) {
-    throw 'PnP.PowerShell is required for SharePoint and OneDrive recycle-bin operations.'
+if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'SharePoint operations require PowerShell 7.4 or later.' }
+if (-not $ClientId) {
+    $ClientId = $env:ENTRAID_APP_ID, $env:ENTRAID_CLIENT_ID, $env:AZURE_CLIENT_ID |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
 }
-$resolvedClientId = Get-PnPClientId -ExplicitClientId $PnPClientId
-
+if ($ForceDeviceCode) { throw 'Use certificate authentication for SharePoint.' }
 if ($TenantLevel) {
-    if (-not $TenantAdminUrl) {
-        throw '-TenantAdminUrl is required when using -TenantLevel.'
+    if (-not $TenantAdminUrl -or $SharePointSiteUrl -or $ItemId -or $InteractiveSelection) {
+        throw 'Supply -TenantAdminUrl alone for deleted sites. Add -All to permanently delete the listed sites.'
     }
-
-    $connection = Connect-PnPSite -Url $TenantAdminUrl -ClientId $resolvedClientId -DeviceLogin:$ForceDeviceCode -Tenant $Tenant -Thumbprint $CertificateThumbprint
-    $items = @(Get-PnPTenantRecycleBinItem -Connection $connection)
-
-    if (-not $items) {
-        Write-Output 'Tenant recycle bin is empty.'
+    Assert-SharePointAddress $TenantAdminUrl -Admin
+    $application = New-SharePointApplication $ClientId $Tenant $CertificateThumbprint
+    $context = New-SharePointContext $application $TenantAdminUrl -Admin
+    try {
+        Confirm-SharePointWeb $context $TenantAdminUrl
+        $admin = New-SharePointTenant $context
+        $items = @(Get-SharePointDeletedSiteRecord $context $admin)
+        if (-not $items) { Write-Output 'Tenant recycle bin is empty.'; return }
+        if (-not $All) {
+            $items | Select-Object Url, SiteId, DeletionTime, DaysRemaining, StorageMaximumLevel
+            return
+        }
+        foreach ($item in $items) {
+            Assert-SharePointAddress $item.Url
+            if (-not $item.SiteId -or $item.SiteId -eq [guid]::Empty) { throw 'A deleted site is missing its ID. Nothing was deleted.' }
+        }
+        foreach ($item in $items) {
+            Wait-SharePointOperation $context ($admin.RemoveDeletedSitePreferId($item.Url, $item.SiteId))
+        }
+        if (Get-SharePointDeletedSiteRecord $context $admin) { throw 'Deleted sites remain in the tenant recycle bin.' }
+        Write-Output 'Tenant recycle bin cleared.'
         return
     }
+    finally { $context.Dispose() }
+}
 
-    if (-not $All) { $items; return }
-    foreach ($item in $items) {
-        Clear-PnPTenantRecycleBinItem -Url $item.Url -Connection $connection -Wait -Force -ErrorAction Stop
+if (-not $SharePointSiteUrl -or $TenantAdminUrl) { throw 'Provide -SharePointSiteUrl or use -TenantLevel with -TenantAdminUrl.' }
+if ($ItemId -and $InteractiveSelection) { throw 'Choose either -ItemId or -InteractiveSelection.' }
+Assert-SharePointAddress $SharePointSiteUrl
+$application = New-SharePointApplication $ClientId $Tenant $CertificateThumbprint
+$context = New-SharePointContext $application $SharePointSiteUrl
+try {
+    Confirm-SharePointWeb $context $SharePointSiteUrl
+    $items = @(Get-SharePointRecycleItem $context)
+    if (-not $items) { Write-Output 'Site recycle bin is empty.'; return }
+    if ($All) { $selected = $items }
+    elseif ($ItemId) {
+        $wanted = [Collections.Generic.HashSet[guid]]::new($ItemId)
+        $selected = @($items | Where-Object { $wanted.Contains($_.Id) })
+        if ($selected.Count -ne $wanted.Count) { throw 'One or more requested IDs were not found in the selected site.' }
     }
-    if (Get-PnPTenantRecycleBinItem -Connection $connection -ErrorAction Stop) { throw 'Deleted sites remain in the tenant recycle bin.' }
-    Write-Output 'Tenant recycle bin cleared.'
+    elseif ($InteractiveSelection) { $selected = @(Select-RecycleBinItem -Items $items) }
+    else {
+        $items | Select-Object Id, ItemType, LeafName, DirName, DeletedByName, DeletedDate, ItemState, Size
+        return
+    }
+    if (-not $selected) { Write-Output 'No recycle bin items were selected.'; return }
 
-    return
+    # Delete only the enumerated IDs, including when -All was chosen.
+    foreach ($item in $selected) {
+        $context.Site.RecycleBin.GetById($item.Id).DeleteObject()
+        $context.ExecuteQuery()
+    }
+    if ($All) {
+        if (Get-SharePointRecycleItem $context) { throw 'Items remain in the site recycle bin.' }
+        Write-Output 'Site recycle bin cleared.'
+    }
+    else { Write-Output 'Selected recycle bin items cleared.' }
 }
-
-if (-not $SharePointSiteUrl) {
-    throw 'Provide -SharePointSiteUrl or use -TenantLevel.'
-}
-
-$siteConnection = Connect-PnPSite -Url $SharePointSiteUrl -ClientId $resolvedClientId -DeviceLogin:$ForceDeviceCode -Tenant $Tenant -Thumbprint $CertificateThumbprint
-
-if ($All) {
-    Clear-PnPRecycleBinItem -All -Force -Connection $siteConnection -ErrorAction Stop
-    $remainingFirst = Get-PnPRecycleBinItem -FirstStage -RowLimit 1 -Connection $siteConnection -ErrorAction Stop
-    $remainingSecond = Get-PnPRecycleBinItem -SecondStage -RowLimit 1 -Connection $siteConnection -ErrorAction Stop
-    if ($remainingFirst -or $remainingSecond) { throw 'Items remain in the site recycle bin.' }
-    Write-Output 'Site recycle bin cleared.'
-
-    return
-}
-
-$recycleBinItems = @(Get-PnPRecycleBinItem -Connection $siteConnection)
-if (-not $recycleBinItems) {
-    Write-Output 'Site recycle bin is empty.'
-    return
-}
-
-if ($ItemId) {
-    $selectedItems = @($recycleBinItems | Where-Object { $_.Id -in $ItemId })
-    if (@($ItemId | Sort-Object -Unique).Count -ne $selectedItems.Count) { throw 'One or more requested IDs were not found in the selected site.' }
-}
-elseif ($InteractiveSelection) { $selectedItems = @(Select-RecycleBinItem -Items $recycleBinItems) }
-else { $recycleBinItems; return }
-if (-not $selectedItems) {
-    Write-Output 'No recycle bin items were selected.'
-    return
-}
-
-foreach ($item in $selectedItems) {
-    Clear-PnPRecycleBinItem -Identity $item.Id -Connection $siteConnection -Force -ErrorAction Stop
-}
-Write-Output 'Selected recycle bin items cleared.'
+finally { $context.Dispose() }
