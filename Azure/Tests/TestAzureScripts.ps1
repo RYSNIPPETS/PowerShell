@@ -2,11 +2,11 @@
 
 <#
 .SYNOPSIS
-    Checks syntax, script help and optional PSScriptAnalyzer diagnostics offline.
+    Checks standalone Azure scripts for missing functions, syntax errors and help offline.
 .DESCRIPTION
     Parses the Azure tree without running any Azure script or loading Az modules.
-    Checks help on each entry point. Uses the repository analyzer settings when
-    PSScriptAnalyzer is available.
+    Checks that each snippet defines the helper functions it calls and does not
+    load sibling scripts. Also runs PSScriptAnalyzer when available.
 .EXAMPLE
     ./Azure/Tests/TestAzureScripts.ps1
 #>
@@ -18,10 +18,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $settings = Join-Path (Split-Path -Parent $root) 'PSScriptAnalyzerSettings.psd1'
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.ps1')
 $failures = [System.Collections.Generic.List[string]]::new()
-
-if (-not (Test-Path -LiteralPath (Join-Path $root 'Shared/Azure.ps1') -PathType Leaf)) {
-    $failures.Add('The shared Azure helper is missing.')
-}
+$builtins = (Get-Command -Module Microsoft.PowerShell.Core, Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility).Name
 
 foreach ($file in $files) {
     $parseErrors = $null
@@ -29,10 +26,24 @@ foreach ($file in $files) {
     foreach ($issue in $parseErrors) {
         $failures.Add("$($file.Name) line $($issue.Extent.StartLineNumber) - $($issue.Message)")
     }
-    if ($file.Directory.Name -eq 'Shared' -or $parseErrors) { continue }
+    if ($parseErrors) { continue }
     $help = $ast.GetHelpContent()
     if (-not $help.Synopsis -or -not $help.Examples.Count) {
         $failures.Add("$($file.Name) needs a help synopsis and an example.")
+    }
+    if ($file.DirectoryName -eq $PSScriptRoot) { continue }
+
+    $functions = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)
+    $calls = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
+    foreach ($call in $calls) {
+        $name = $call.GetCommandName()
+        if ($call.InvocationOperator -eq 'Dot' -or $name -in 'Import-Module', 'Invoke-Expression' -or $name -match '\.psm?1$') {
+            $failures.Add("$($file.Name) line $($call.Extent.StartLineNumber) loads external code.")
+            continue
+        }
+        # Az cmdlets are external prerequisites. Custom functions must be local to this file.
+        if ($name -in $builtins -or $name -in $functions.Name -or $name -cmatch '^(Get|New|Stop)-Az[A-Z]|^Invoke-AzRestMethod$') { continue }
+        $failures.Add("$($file.Name) line $($call.Extent.StartLineNumber) has an unresolved command '$name'.")
     }
 }
 

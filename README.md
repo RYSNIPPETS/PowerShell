@@ -2,14 +2,14 @@
 
 A collection of PowerShell scripts for Windows administration, Microsoft cloud services, infrastructure operations, troubleshooting, and cross-platform system management.
 
-The repository currently contains 294 PowerShell files, including the Azure shared helper and offline check. Each script has its own purpose, parameters, prerequisites, and platform requirements.
+The repository contains 293 PowerShell files. Each administration snippet includes the functions it needs. Copy the file you want and check its help for required modules, tools and inputs.
 
 ## Script categories
 
 | Location | Scripts | What they cover |
 | --- | ---: | --- |
 | [`ActiveDirectory/`](ActiveDirectory/) | 62 | Users and groups, passwords, account lockouts, domain controllers, replication, sites and subnets, OUs, Group Policy, FSMO roles, ADMT preparation, and domain migrations. |
-| [`Azure/`](Azure/) | 25 | Azure inventory, cost reports, Functions, identity and access reviews, monitoring, networking, SQL, storage, VM operations, shared helper and offline check. |
+| [`Azure/`](Azure/) | 24 | 23 standalone scripts for Azure inventory, costs, Functions, access reviews, monitoring, networking, SQL, storage and VM operations, plus an offline check. |
 | [`CertManagement/`](CertManagement/) | 10 | Certificate discovery, expiration reporting, TLS endpoint checks, certificate requests, imports and exports, and self-signed certificates on Windows, Linux, and macOS. |
 | [`Database/`](Database/) | 3 | SQL Server instance, database, and backup discovery. |
 | [`DeploymentLicensing/`](DeploymentLicensing/) | 4 | Windows unattended deployment media, KMS activation, and local or remote product-key management. |
@@ -45,7 +45,7 @@ Script filenames put the action first, the subject second, and any qualifier las
 Requirements vary by script:
 
 - The scripts were checked with the PowerShell 7.7.0 parser and PSScriptAnalyzer 1.25.0. Runtime requirements depend on the script and target.
-- The [Azure scripts](Azure/README.md) require PowerShell 7.4 or later and use the active Az PowerShell context. Keep the Azure service folders and `Shared/` together. Directory sync also uses AzCopy.
+- Each [Azure script](Azure/README.md#powershell-files) runs independently with PowerShell 7.4 or later and the required Az modules. Directory sync also uses AzCopy.
 - Windows administration scripts may require an elevated session and Windows-only modules, roles, or compatibility components.
 - The MultiOS directory covers Windows, Linux, and macOS. Check individual script prerequisites. `RestartWindowsComputersFromFile.ps1` requires a Windows controller with WSMan remoting.
 - `JoinComputerToDomain.ps1`, `JoinComputerToWorkgroup.ps1`, `MoveComputerToDomain.ps1`, and `TestComputerSecureChannel.ps1` use local Windows PowerShell 5.1 commands when launched from PowerShell 7 on Windows.

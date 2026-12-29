@@ -38,7 +38,23 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot/../Shared/Azure.ps1"
+
+function Get-AzureScriptContext {
+    param([string[]]$Modules = @())
+
+    foreach ($moduleName in (@('Az.Accounts') + $Modules)) {
+        if (-not (Get-Module -Name $moduleName -ListAvailable)) {
+            throw "Missing $moduleName. Install it with Install-PSResource $moduleName -Scope CurrentUser."
+        }
+    }
+
+    $context = Get-AzContext -ErrorAction Stop
+    if (-not ($context.Account.Id -and $context.Tenant.Id -and $context.Subscription.Id)) {
+        throw 'Sign in with Connect-AzAccount and select a subscription with Set-AzContext -SubscriptionId <id>.'
+    }
+    return $context
+}
+
 $context = Get-AzureScriptContext -Modules 'Az.Compute', 'Az.Network'
 $parameters = @{ DefaultProfile = $context }
 if ($ResourceGroup) { $parameters.ResourceGroupName = $ResourceGroup }
