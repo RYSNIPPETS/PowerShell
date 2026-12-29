@@ -36,7 +36,10 @@ The repository contains 293 PowerShell files. Each administration snippet includ
 
 ### Repository organization
 
-Scripts are grouped by administrative purpose rather than only by operating system or execution method. The repository root is reserved for documentation, repository configuration, and the repository-wide `RunPSScriptAnalyzer.ps1` entry point. Companion data files, such as `Networking/GeoLocate.json`, are stored beside the scripts that consume them.
+Scripts are grouped by administrative purpose. The repository root contains documentation, configuration and the repository-wide `RunPSScriptAnalyzer.ps1` entry point.
+
+- [SetDNSServers.ps1](MultiOS/SetDNSServers.ps1) includes the code for `-FlushCache`. Download just that script to set DNS servers and optionally clear the cache.
+- [GetGeolocation.ps1](Networking/GetGeolocation.ps1) accepts a JSON request body. Supply your own file with `-RequestBodyPath` or customize [GeoLocate.json](Networking/GeoLocate.json) and save it beside the script.
 
 Script filenames put the action first, the subject second, and any qualifier last. For example, `GetCertExpired.ps1` lists expired certificates. Update scheduled jobs and other callers to use the current filenames.
 
